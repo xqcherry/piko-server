@@ -27,6 +27,7 @@ type App struct {
 	scan            scanner
 	ffprobe, ffmpeg string
 	encoders        chan struct{}
+	covers          coverQueue
 	auth            adminAuth
 	libraryMu       sync.Mutex
 	db              *sql.DB

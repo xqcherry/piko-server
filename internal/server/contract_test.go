@@ -146,3 +146,32 @@ func TestInterruptedScanRestarts(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestCoverQueueCancellationAndIsolation(t *testing.T) {
+	var q coverQueue
+	first, err := q.acquire(t.Context(), "film:one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
+	defer cancel()
+	if _, err := q.acquire(ctx, "film:one"); err != context.DeadlineExceeded {
+		t.Fatalf("same version must wait and honor cancellation: %v", err)
+	}
+	next, cancelNext := context.WithTimeout(t.Context(), time.Second)
+	defer cancelNext()
+	other, err := q.acquire(next, "film:two")
+	if err != nil {
+		t.Fatal("new version waited on old version", err)
+	}
+	other()
+	first()
+	retry, err := q.acquire(next, "film:one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry()
+	if len(q.pending) != 0 {
+		t.Fatal("outstanding poster jobs")
+	}
+}

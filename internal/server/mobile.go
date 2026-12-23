@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -177,11 +178,9 @@ func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Header().Set("ETag", strconv.Quote(it.Version))
-	if r.Method != "HEAD" {
-		_, _ = w.Write(data)
-	}
+	// Honor If-Match so an updated cover cannot enter a cache keyed by an old version.
+	http.ServeContent(w, r, "cover.jpg", time.Time{}, bytes.NewReader(data))
 }
 
 type cancellableFile struct {

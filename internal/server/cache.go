@@ -4,8 +4,46 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"sync"
 	"time"
 )
+
+// Concurrent views of the same poster share the cached result. Waiters can
+// cancel independently; the next caller takes over if the first is cancelled.
+type coverQueue struct {
+	mu      sync.Mutex
+	pending map[string]chan struct{}
+}
+
+func (q *coverQueue) acquire(ctx context.Context, key string) (func(), error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		q.mu.Lock()
+		if ready := q.pending[key]; ready != nil {
+			q.mu.Unlock()
+			select {
+			case <-ready:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if q.pending == nil {
+			q.pending = make(map[string]chan struct{})
+		}
+		ready := make(chan struct{})
+		q.pending[key] = ready
+		q.mu.Unlock()
+		return func() {
+			q.mu.Lock()
+			delete(q.pending, key)
+			close(ready)
+			q.mu.Unlock()
+		}, nil
+	}
+}
 
 // Cache entries live in SQLite; a deleted/changed video cannot leave behind a reusable thumbnail.
 func (a *App) cached(ctx context.Context, it Item) ([]byte, error) {
@@ -18,6 +56,11 @@ func (a *App) cached(ctx context.Context, it Item) ([]byte, error) {
 	return b, err
 }
 func (a *App) makeCover(ctx context.Context, f *os.File, it Item) ([]byte, error) {
+	release, err := a.covers.acquire(ctx, it.ID+":"+it.Version)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	select {
 	case a.encoders <- struct{}{}:
 		defer func() { <-a.encoders }()

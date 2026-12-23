@@ -200,6 +200,28 @@ func TestMediaOverTLS(t *testing.T) {
 	if h.Get("Content-Type") != "image/jpeg" || !bytes.HasPrefix(b, []byte{255, 216}) {
 		t.Fatal("bad thumb")
 	}
+	for _, check := range []struct {
+		name, value string
+		status      int
+	}{
+		{"If-Match", `"stale"`, http.StatusPreconditionFailed},
+		{"If-None-Match", h.Get("ETag"), http.StatusNotModified},
+	} {
+		req, err := http.NewRequest("GET", m.url+thumb, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+m.token)
+		req.Header.Set(check.name, check.value)
+		res, err := m.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != check.status {
+			t.Fatalf("thumbnail %s: %d", check.name, res.StatusCode)
+		}
+	}
 	h, b = m.call("HEAD", stream, "", "", 200)
 	if h.Get("Content-Length") != strconv.Itoa(len(video)) || len(b) != 0 || h.Get("Accept-Ranges") != "bytes" {
 		t.Fatal(h)
