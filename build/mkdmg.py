@@ -329,7 +329,7 @@ def main():
         return 2
     source = os.path.abspath(sys.argv[1])
     out_path = os.path.abspath(sys.argv[2])
-    volume_name = sys.argv[3] if len(sys.argv) > 3 else "Piko Server"
+    volume_name = sys.argv[3] if len(sys.argv) > 3 else "Piko LAN"
     if not os.path.isdir(source):
         print("source directory not found: " + source, file=sys.stderr)
         return 2

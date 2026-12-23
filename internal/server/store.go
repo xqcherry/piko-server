@@ -97,7 +97,7 @@ func initialize(db *sql.DB) error {
 			return e
 		}
 	}
-	if _, e = tx.Exec("INSERT OR IGNORE INTO settings(slot,server_id,name) VALUES(1,?,?)", rand.Text(), "Piko Server"); e != nil {
+	if _, e = tx.Exec("INSERT OR IGNORE INTO settings(slot,server_id,name) VALUES(1,?,?)", rand.Text(), "Piko LAN"); e != nil {
 		return e
 	}
 	return tx.Commit()

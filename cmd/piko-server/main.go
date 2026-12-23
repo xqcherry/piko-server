@@ -66,7 +66,7 @@ func run() error {
 	app.Start()
 	actualPort := l.Addr().(*net.TCPAddr).Port
 	adminURL := "http://" + net.JoinHostPort(displayAdminHost(*adminHost), fmt.Sprint(actualPort))
-	log.Printf("Piko Server %s  管理地址 %s", server.Version, adminURL)
+	log.Printf("Piko LAN %s  管理地址 %s", server.Version, adminURL)
 	if !*noBrowser {
 		openBrowser(adminURL)
 	}

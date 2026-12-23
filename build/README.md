@@ -1,4 +1,4 @@
-# Piko Server 打包与容器
+# Piko LAN 服务端打包与容器
 
 正式分发脚本覆盖 Linux、Windows、macOS 的 amd64 与 arm64，以及 Docker。
 所有产物输出到 `dist/`（不纳入 Git）。
@@ -7,10 +7,11 @@
 
 - Go 1.26+，`go` 在 PATH（或 `GO=/path/to/go`）
 - Node.js/npm（构建 Vue 管理页；已有 `web/public/dist` 时可离线）
-- `tar`、`zip`、`python3`
+- `tar`、`python3`（zip 包由随仓库的 `build/zipdir.py` 生成）
 - 六个目标的 FFmpeg/FFprobe（LGPL 2.1+ 构建）放在
-  `.git/qa/tools/<os>-<arch>/`，或用 `TOOLS_DIR` 指定。工具由
-  `build/ffmpeg.sh` 基于 FFmpeg 8.1.4 构建，随包附带
+  `TOOLS_DIR` 指定的 `<os>-<arch>/` 目录（默认 `build/tools`）。可在干净环境执行
+  `TOOLS_DIR=build/tools bash build/prepare-ffmpeg.sh`：脚本下载并校验 FFmpeg 8.1.4 源码、
+  安装固定版本 Zig 0.14.1、构建全部目标并校验 LGPL 配置，随包附带
   `licenses/FFmpeg-LGPL-2.1.txt`、`licenses/ffmpeg-build.sh` 与
   `licenses/THIRD-PARTY-NOTICES.txt`
 - Linux 上生成 macOS DMG 需要 `mkfs.hfsplus`（`hfsprogs`）；
@@ -26,10 +27,10 @@ TARGETS="linux-amd64" VERSION=0.1.0-dev bash build/package.sh
 
 产物：
 
-- `piko-server-<版本>-linux-amd64.tar.gz` / `linux-arm64.tar.gz`
-- `piko-server-<版本>-windows-amd64.zip` / `windows-arm64.zip`
-- `piko-server-<版本>-darwin-amd64.dmg` / `darwin-arm64.dmg`
-  （内含 `Piko Server.app`，`Contents/Resources/bin` 放置媒体工具）
+- `Piko-LAN-Server-<版本>-linux-amd64.tar.gz` / `linux-arm64.tar.gz`
+- `Piko-LAN-Server-<版本>-windows-amd64.zip` / `windows-arm64.zip`
+- `Piko-LAN-Server-<版本>-darwin-amd64.dmg` / `darwin-arm64.dmg`
+  （内含 `Piko LAN.app`，`Contents/Resources/bin` 放置媒体工具）
 - `SHA256SUMS`
 
 每个包内含服务端本体、`bin/ffmpeg`、`bin/ffprobe`、`licenses/`、
@@ -37,7 +38,7 @@ TARGETS="linux-amd64" VERSION=0.1.0-dev bash build/package.sh
 
 ### macOS 签名与公证
 
-默认产物未签名。在 macOS 上可设置：
+macOS 上默认对 `.app` 做 ad-hoc 签名但不做公证；其他平台默认未签名。在 macOS 上可设置：
 
 ```bash
 MACOS_SIGN_IDENTITY="Developer ID Application: ..." \
@@ -46,8 +47,8 @@ VERSION=0.1.0 bash build/package.sh
 ```
 
 这会调用 `codesign --options runtime --timestamp`、`notarytool submit --wait`
-与 `stapler staple`。缺少证书或 Apple 开发者账号时脚本不会伪造签名，
-相应平台必须按“未验证”记录。
+与 `stapler staple`。缺少 Apple Developer ID 与公证配置时不会伪造签名，
+macOS 首次打开可能需要在“隐私与安全性”中放行。
 
 ## Docker
 

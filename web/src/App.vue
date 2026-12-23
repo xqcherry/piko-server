@@ -213,7 +213,7 @@ onUnmounted(() => {
   <main v-if="!data" class="login">
     <section class="welcome">
       <div class="intro">
-        <div class="brand"><img :src="'/logo.svg'" alt="" />Piko Server</div>
+        <div class="brand"><img :src="'/logo.svg'" alt="" />Piko LAN</div>
         <Illustration />
         <div>
           <h2>电脑共享，手机观看</h2>
@@ -271,7 +271,7 @@ onUnmounted(() => {
   </main>
   <div v-else class="shell">
     <aside>
-      <div class="brand"><img :src="'/logo.svg'" alt="" />Piko Server</div>
+      <div class="brand"><img :src="'/logo.svg'" alt="" />Piko LAN</div>
       <nav>
         <button
           v-for="item in nav"

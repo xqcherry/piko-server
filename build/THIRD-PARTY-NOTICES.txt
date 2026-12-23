@@ -1,7 +1,7 @@
-Piko Server third-party notices
-==============================
+Piko LAN third-party notices
+============================
 
-Piko Server is distributed under the GNU Affero General Public License v3.0
+Piko LAN is distributed under the GNU Affero General Public License v3.0
 (see LICENSE). It bundles the following third-party components:
 
 FFmpeg 8.1.4 (ffmpeg / ffprobe)
@@ -51,4 +51,3 @@ at build time.
   github.com/mattn/go-isatty     MIT
   github.com/ncruces/go-strftime MIT
   github.com/remyoudompheng/bigfft BSD-3-Clause
-

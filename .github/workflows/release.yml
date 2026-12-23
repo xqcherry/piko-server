@@ -1,0 +1,326 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'piko-lan-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '演练版本号 (X.Y.Z)，不创建 Release'
+        required: true
+        default: '0.2.2'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.derive.outputs.version }}
+      tag: ${{ steps.derive.outputs.tag }}
+      dry_run: ${{ steps.derive.outputs.dry_run }}
+    steps:
+      - name: Derive version
+        id: derive
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            dry=true
+          else
+            if [[ ! "$REF_NAME" =~ ^piko-lan-v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              echo "release tags must use piko-lan-vX.Y.Z" >&2
+              exit 1
+            fi
+            version="${REF_NAME#piko-lan-v}"
+            dry=false
+          fi
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "invalid version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=piko-lan-v$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build web UI
+        run: |
+          cd web
+          npm ci
+          npm run build
+          npm run format:check
+      - name: Go tests and vet
+        run: |
+          go test -race -count=1 ./...
+          go vet ./...
+      - name: Build server binary for Playwright
+        run: go build -o out/piko-server ./cmd/piko-server
+      - name: Install Playwright Chromium
+        run: cd web && npx playwright install --with-deps chromium
+      - name: Web tests
+        run: cd web && npm test -- --reporter=list
+
+  media:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-amd64, linux-arm64, darwin-amd64, darwin-arm64, windows-amd64, windows-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: media-tools
+          key: piko-lan-media-${{ matrix.target }}-${{ hashFiles('build/ffmpeg.sh', 'build/prepare-ffmpeg.sh') }}
+          restore-keys: |
+            piko-lan-media-${{ matrix.target }}-
+      - name: Prepare media tools
+        env:
+          TOOLS_DIR: ${{ github.workspace }}/media-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv xz-utils file
+          bash build/prepare-ffmpeg.sh "${{ matrix.target }}"
+          if [[ "${{ matrix.target }}" == windows-* ]]; then
+            test -f "$TOOLS_DIR/${{ matrix.target }}/ffmpeg.exe"
+            test -f "$TOOLS_DIR/${{ matrix.target }}/ffprobe.exe"
+          else
+            test -x "$TOOLS_DIR/${{ matrix.target }}/ffmpeg"
+            test -x "$TOOLS_DIR/${{ matrix.target }}/ffprobe"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-${{ matrix.target }}
+          path: media-tools/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    needs: [prepare, media, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux-amd64, os: linux, arch: amd64, runner: ubuntu-latest, python: python3}
+          - {target: linux-arm64, os: linux, arch: arm64, runner: ubuntu-latest, python: python3}
+          - {target: windows-amd64, os: windows, arch: amd64, runner: windows-latest, python: python}
+          - {target: windows-arm64, os: windows, arch: arm64, runner: windows-latest, python: python}
+          - {target: darwin-amd64, os: darwin, arch: amd64, runner: macos-latest, python: python3}
+          - {target: darwin-arm64, os: darwin, arch: arm64, runner: macos-latest, python: python3}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TOOLS_DIR: ${{ github.workspace }}/media-tools
+      TARGETS: ${{ matrix.target }}
+      PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: media-${{ matrix.target }}
+          path: media-tools/${{ matrix.target }}
+      - name: Package ${{ matrix.target }}
+        shell: bash
+        run: bash build/package.sh
+      - name: Verify archive layout and architecture
+        shell: bash
+        run: |
+          "$PYTHON" build/verify_package.py '${{ matrix.target }}' "$VERSION" dist
+      - name: Verify Linux runtime
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |
+          mkdir -p /tmp/verify
+          tar -xzf "dist/Piko-LAN-Server-${VERSION}-${{ matrix.target }}.tar.gz" -C /tmp/verify
+          "/tmp/verify/Piko-LAN-Server-${VERSION}-${{ matrix.target }}/piko-server" -version
+          "/tmp/verify/Piko-LAN-Server-${VERSION}-${{ matrix.target }}/bin/ffmpeg" -version | head -1
+          "/tmp/verify/Piko-LAN-Server-${VERSION}-${{ matrix.target }}/bin/ffprobe" -version | head -1
+      - name: Verify Windows runtime
+        if: matrix.target == 'windows-amd64'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "dist/Piko-LAN-Server-$env:VERSION-windows-amd64.zip" -DestinationPath "$env:RUNNER_TEMP/verify"
+          & "$env:RUNNER_TEMP/verify/Piko-LAN-Server-$env:VERSION-windows-amd64/piko-server.exe" -version
+      - name: Verify macOS DMG
+        if: matrix.os == 'darwin'
+        shell: bash
+        run: |
+          dmg="dist/Piko-LAN-Server-${VERSION}-${{ matrix.target }}.dmg"
+          hdiutil verify "$dmg"
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          app="$mount/Piko LAN.app"
+          test -x "$app/Contents/MacOS/piko-server"
+          test -x "$app/Contents/Resources/bin/ffmpeg"
+          test -x "$app/Contents/Resources/bin/ffprobe"
+          case "${{ matrix.arch }}" in
+            amd64) want=x86_64 ;;
+            arm64) want=arm64 ;;
+          esac
+          lipo -archs "$app/Contents/MacOS/piko-server" | grep -q "$want"
+          lipo -archs "$app/Contents/Resources/bin/ffmpeg" | grep -q "$want"
+          if [ "$(uname -m)" = "$want" ]; then
+            "$app/Contents/MacOS/piko-server" -version
+            "$app/Contents/Resources/bin/ffprobe" -version | head -1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/Piko-LAN-Server-${{ needs.prepare.outputs.version }}-${{ matrix.target }}.*
+          if-no-files-found: error
+          retention-days: 7
+
+  docker:
+    needs: [prepare, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/piko-server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-linux-amd64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-linux-arm64
+          path: dist
+      - name: Assemble Docker context
+        shell: bash
+        run: |
+          mkdir -p context
+          for arch in amd64 arm64; do
+            tar -xzf "dist/Piko-LAN-Server-${VERSION}-linux-${arch}.tar.gz" -C context
+            mv "context/Piko-LAN-Server-${VERSION}-linux-${arch}" "context/linux-${arch}"
+          done
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: needs.prepare.outputs.dry_run != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Docker image
+        shell: bash
+        run: |
+          if [ "${{ needs.prepare.outputs.dry_run }}" = "true" ]; then
+            docker buildx build --platform linux/amd64 --load \
+              -f build/Dockerfile \
+              --build-arg PIKO_VERSION="$VERSION" \
+              -t piko-lan-server:ci context
+          else
+            docker buildx build --platform linux/amd64,linux/arm64 --push \
+              -f build/Dockerfile \
+              --build-arg PIKO_VERSION="$VERSION" \
+              -t "$IMAGE:$VERSION" \
+              -t "$IMAGE:latest" \
+              context
+          fi
+      - name: Verify Docker image
+        shell: bash
+        run: |
+          if [ "${{ needs.prepare.outputs.dry_run }}" = "true" ]; then
+            image="piko-lan-server:ci"
+          else
+            image="$IMAGE:$VERSION"
+            docker pull --platform linux/amd64 "$image"
+          fi
+          docker run --rm --entrypoint /app/bin/ffmpeg "$image" -version | head -1
+          docker run -d --name piko-ci -e PIKO_CONTAINER_IP=192.168.1.10 -p 127.0.0.1:19527:9527 "$image"
+          ok=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:19527/healthz; then ok=true; break; fi
+            sleep 1
+          done
+          docker rm -f piko-ci >/dev/null
+          test "$ok" = true
+
+  bundle:
+    needs: [prepare, package, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd dist
+          sha256sum Piko-LAN-Server-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: needs.prepare.outputs.dry_run != 'true'
+    needs: [prepare, bundle]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "${{ needs.prepare.outputs.tag }}" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Piko LAN Server v${{ needs.prepare.outputs.version }}" \
+            --notes "Piko LAN 服务端 v${{ needs.prepare.outputs.version }}。支持 Windows / macOS / Linux 的 amd64 与 arm64，附 SHA256 校验和；Docker 镜像见 ghcr.io/${{ github.repository_owner }}/piko-server。未提供 Apple Developer ID 公证或 Windows 代码签名证书；macOS 首次打开可能需要在“隐私与安全性”中放行。配套客户端：https://github.com/xqcherry/piko-client"

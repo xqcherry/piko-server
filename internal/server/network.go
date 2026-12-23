@@ -97,7 +97,7 @@ func (a *App) loadIdentity() error {
 		}
 		now := time.Now()
 		tpl := &x509.Certificate{
-			Subject:   pkix.Name{CommonName: "Piko Server"},
+			Subject:   pkix.Name{CommonName: "Piko LAN"},
 			NotBefore: now.Add(-24 * time.Hour), NotAfter: now.AddDate(10, 0, 0),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 			DNSNames: []string{"piko.local"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},

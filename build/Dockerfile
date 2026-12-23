@@ -1,14 +1,14 @@
 FROM scratch
-ARG PIKO_ARCH=amd64
+ARG TARGETARCH
 ARG PIKO_VERSION=dev
-LABEL org.opencontainers.image.title="Piko Server" \
+LABEL org.opencontainers.image.title="Piko LAN Server" \
       org.opencontainers.image.version="${PIKO_VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      local.piko.arch="${PIKO_ARCH}"
-COPY linux-${PIKO_ARCH}/piko-server /app/piko-server
-COPY linux-${PIKO_ARCH}/bin/ /app/bin/
-COPY linux-${PIKO_ARCH}/licenses/ /app/licenses/
-COPY linux-${PIKO_ARCH}/LICENSE /app/LICENSE
+      local.piko.arch="${TARGETARCH}"
+COPY linux-${TARGETARCH}/piko-server /app/piko-server
+COPY linux-${TARGETARCH}/bin/ /app/bin/
+COPY linux-${TARGETARCH}/licenses/ /app/licenses/
+COPY linux-${TARGETARCH}/LICENSE /app/LICENSE
 ENV PIKO_ADMIN_HOST=0.0.0.0
 WORKDIR /data
 EXPOSE 9527 9528

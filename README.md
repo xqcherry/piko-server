@@ -4,11 +4,18 @@
 
 [![Windows、macOS、Linux](https://img.shields.io/badge/server-Windows%20%2F%20macOS%20%2F%20Linux-126B58)](build/README.md)
 [![Android 客户端](https://img.shields.io/badge/Piko_LAN-Android-2563EB?logo=android&logoColor=white)](https://github.com/xqcherry/piko-client)
+[![Release](https://img.shields.io/badge/release-GitHub-2563EB?logo=github)](https://github.com/xqcherry/piko-server/releases/latest)
 [![AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-5755A5)](LICENSE)
 
 **在电脑上选好共享目录，手机就能通过局域网播放原画视频、浏览原图。**
 
-![Piko Server 管理页：媒体统计、共享目录、图片开关与手机连接](docs/screenshots/overview.png)
+![Piko LAN 管理页：媒体统计、共享目录、图片开关与手机连接](docs/screenshots/overview.png)
+
+## 下载
+
+- 从 [GitHub Releases](https://github.com/xqcherry/piko-server/releases/latest) 下载 Windows / macOS / Linux 的 amd64、arm64 安装包及 `SHA256SUMS.txt`。
+- Docker 镜像：`ghcr.io/xqcherry/piko-server`。
+- macOS 包未做 Apple Developer ID 公证，首次打开可能需要在系统设置中放行；Windows 包未做代码签名。
 
 ## 快速开始
 

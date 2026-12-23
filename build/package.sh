@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build distributable Piko Server packages for the six primary targets.
+# Build distributable Piko LAN Server packages for the six primary targets.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,8 +19,16 @@ if ! command -v "$GO_BIN" >/dev/null 2>&1; then
   echo "go not found in PATH (set GO=/path/to/go)" >&2
   exit 1
 fi
-if ! command -v zip >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
-  echo "zip and tar are required" >&2
+PYTHON_BIN="${PYTHON:-}"
+if [ -z "$PYTHON_BIN" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    PYTHON_BIN=python3
+  else
+    PYTHON_BIN=python
+  fi
+fi
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+  echo "python3 is required" >&2
   exit 1
 fi
 
@@ -44,6 +52,9 @@ mkdir -p "$GO_MODULE_LICENSES"
 while IFS='|' read -r mod_path mod_version mod_dir; do
   [ -n "$mod_dir" ] || continue
   [ "$mod_path" != "piko.local/server" ] || continue
+  if command -v cygpath >/dev/null 2>&1; then
+    mod_dir="$(cygpath -u "$mod_dir")"
+  fi
   dest="$GO_MODULE_LICENSES/${mod_path//\//_}@${mod_version}"
   mkdir -p "$dest"
   find "$mod_dir" -maxdepth 1 -type f -iname 'LICENSE*' -exec cp {} "$dest/" \;
@@ -88,7 +99,7 @@ for target in $TARGETS; do
     fi
   done
 
-  name="piko-server-$VERSION-$os-$arch"
+  name="Piko-LAN-Server-$VERSION-$os-$arch"
   work="$STAGE/$name"
   mkdir -p "$work"
   echo "building $target"
@@ -97,6 +108,10 @@ for target in $TARGETS; do
     -o "$work/piko-server$ext" ./cmd/piko-server
 
   if [ "$os" = "linux" ]; then
+    if ! command -v tar >/dev/null 2>&1; then
+      echo "tar is required for Linux packages" >&2
+      exit 1
+    fi
     pkg="$work/$name"
     mkdir -p "$pkg/bin"
     mv "$work/piko-server" "$pkg/piko-server"
@@ -114,10 +129,10 @@ for target in $TARGETS; do
     cp "$tool_dir/ffmpeg.exe" "$pkg/bin/ffmpeg.exe"
     cp "$tool_dir/ffprobe.exe" "$pkg/bin/ffprobe.exe"
     install_licenses "$pkg"
-    (cd "$work" && zip -qr -X "$DIST/$name.zip" "$name")
+    "$PYTHON_BIN" build/zipdir.py "$work" "$DIST/$name.zip" "$name"
     echo "  -> $DIST/$name.zip"
   else
-    app="$work/dmgroot/Piko Server.app"
+    app="$work/dmgroot/Piko LAN.app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bin"
     mv "$work/piko-server" "$app/Contents/MacOS/piko-server"
     cp "$tool_dir/ffmpeg" "$app/Contents/Resources/bin/ffmpeg"
@@ -137,12 +152,14 @@ for target in $TARGETS; do
       fi
       codesign --force --deep --timestamp --options runtime \
         --sign "$MACOS_SIGN_IDENTITY" "$app"
+    elif [ "$(uname -s)" = "Darwin" ] && command -v codesign >/dev/null 2>&1; then
+      codesign --force --deep --sign - "$app"
     fi
     out="$DIST/$name.dmg"
     if [ "$(uname -s)" = "Darwin" ] && command -v hdiutil >/dev/null 2>&1; then
-      hdiutil create -volname "Piko Server" -srcfolder "$work/dmgroot" -ov -format UDZO "$out"
+      hdiutil create -volname "Piko LAN" -srcfolder "$work/dmgroot" -ov -format UDZO "$out"
     else
-      python3 build/mkdmg.py "$work/dmgroot" "$out" "Piko Server"
+      "$PYTHON_BIN" build/mkdmg.py "$work/dmgroot" "$out" "Piko LAN"
     fi
     if [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
       if [ "$(uname -s)" != "Darwin" ] || ! command -v xcrun >/dev/null 2>&1; then
@@ -159,6 +176,6 @@ done
 if [ "$KEEP_STAGE" != "1" ]; then
   rm -rf "$STAGE"
 fi
-(cd "$DIST" && find . -maxdepth 1 -type f \( -name 'piko-server-*.tar.gz' -o -name 'piko-server-*.zip' -o -name 'piko-server-*.dmg' \) -print0 \
+(cd "$DIST" && find . -maxdepth 1 -type f \( -name 'Piko-LAN-Server-*.tar.gz' -o -name 'Piko-LAN-Server-*.zip' -o -name 'Piko-LAN-Server-*.dmg' \) -print0 \
   | sort -z | xargs -0 -r sha256sum > SHA256SUMS)
 echo "checksums: $DIST/SHA256SUMS"

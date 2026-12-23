@@ -1,5 +1,8 @@
 /out/
 /dist/
+/build/.cache/
+/build/tools/
+/media-tools/
 /piko-server
 /piko-server.exe
 /web/node_modules/
