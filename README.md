@@ -1,25 +1,28 @@
-# Piko LAN Server
+# Piko LAN 服务端
 
-配合 [Piko LAN 客户端](https://github.com/xqcherry/piko-client) 使用的局域网媒体服务端。本项目是 Piko 二开方案的配套组件，与 [NihilDigit/piko](https://github.com/NihilDigit/piko) 官方无关，遵循 **AGPL-3.0-or-later** 许可证。
+> [Piko LAN 客户端](https://github.com/xqcherry/piko-client) 基于 [NihilDigit/piko](https://github.com/NihilDigit/piko) 二次开发。本仓库是为该非官方客户端独立开发的配套服务端。感谢原作者 NihilDigit 和所有 Piko 贡献者。
 
-## 功能
+[![Windows、macOS、Linux](https://img.shields.io/badge/server-Windows%20%2F%20macOS%20%2F%20Linux-126B58)](build/README.md)
+[![Android 客户端](https://img.shields.io/badge/Piko_LAN-Android-2563EB?logo=android&logoColor=white)](https://github.com/xqcherry/piko-client)
+[![AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-5755A5)](LICENSE)
 
-- 浏览器管理：管理员登录、共享目录管理、设置与设备授权管理。
-- 本机媒体索引：递归扫描视频和图片，FFprobe 提取信息、FFmpeg 生成封面，跳过损坏文件并支持增量扫描。
-- 局域网配对：一次性二维码/8 位配对码、HTTPS 自签证书与 SHA-256 指纹固定、设备撤销。
-- 原画播放：视频 Range 分段直放，手机端可拖动定位和续播。
-- 图片共享：按目录选择是否共享 JPG/JPEG/PNG/WebP/GIF，提供混合分页、缩略图与原图接口。
-- 分发与部署：Windows ZIP、macOS `.app`/DMG、Linux tar.gz（amd64/arm64）、Docker 与 Compose。
+**在电脑上选好共享目录，手机就能通过局域网播放原画视频、浏览原图。**
+
+![Piko Server 管理页：媒体统计、共享目录、图片开关与手机连接](docs/screenshots/overview.png)
 
 ## 快速开始
 
-```bash
-# Linux 分发包解压后直接运行（默认管理页 http://127.0.0.1:9527）
-./piko-server
+1. 启动服务端，在电脑上打开 [管理页](http://127.0.0.1:9527)，首次使用时设置管理密码。
+2. 添加共享目录。默认只共享视频，想看照片时为对应目录开启「共享图片」。
+3. 在「设置」中选择电脑的局域网地址并保存。回到「概览」点击「连接手机」，用 [Android 客户端](https://github.com/xqcherry/piko-client) 扫码连接。
+
+## 从源码运行
+
+准备 Go 1.26+、Node.js、npm，并确保 `ffmpeg` 和 `ffprobe` 在 PATH 中。
+
+```sh
+(cd web && npm ci && npm run build)
+go run ./cmd/piko-server
 ```
 
-打包与 Docker 用法见 [build/README.md](build/README.md)。
-
-## 许可证
-
-[AGPL-3.0-or-later](LICENSE)。随包分发的 FFmpeg 为 LGPL-2.1-or-later 构建，说明见 [build/THIRD-PARTY-NOTICES.txt](build/THIRD-PARTY-NOTICES.txt)。
+[打包与 Docker 部署](build/README.md) · [AGPL-3.0-or-later](LICENSE) · [FFmpeg 和第三方许可](build/THIRD-PARTY-NOTICES.txt)
