@@ -1,0 +1,289 @@
+<script setup lang="ts">
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useMessage, useDialog } from 'naive-ui'
+import {
+  LayoutDashboard,
+  Folders,
+  Settings2,
+  LogOut,
+  FolderClosed,
+  FolderPlus,
+  HardDrive,
+  Film,
+  ArrowRight,
+  Trash2,
+  Check,
+  Eye,
+  EyeOff,
+  Server,
+  RefreshCw,
+} from '@lucide/vue'
+import DirectoryPicker from './DirectoryPicker.vue'
+import Preferences from './Preferences.vue'
+import Illustration from './Illustration.vue'
+import { request, explain, size, type Library, type Snapshot, type Session } from './api'
+
+const nav = [
+  { id: 'home', title: '概览', icon: LayoutDashboard },
+  { id: 'folders', title: '共享目录', icon: Folders },
+  { id: 'settings', title: '设置', icon: Settings2 },
+]
+const page = ref('home'),
+  picker = ref(false)
+const session = ref<Session>(),
+  data = ref<Snapshot>()
+const password = ref(''),
+  confirm = ref(''),
+  visible = ref(false),
+  busy = ref(false)
+const msg = useMessage(),
+  dialog = useDialog()
+const error = ref('')
+const title = computed(() => nav.find((item) => item.id === page.value)?.title)
+const totals = computed(() => {
+  const libs = data.value?.libraries ?? []
+  return [
+    { label: '已共享目录', value: libs.length, icon: Folders },
+    {
+      label: '视频数量',
+      value: libs.reduce((n, l) => n + l.videos, 0).toLocaleString('zh-CN'),
+      icon: Film,
+    },
+    { label: '视频总大小', value: size(libs.reduce((n, l) => n + l.bytes, 0)), icon: HardDrive },
+  ]
+})
+const labels: Record<string, string> = {
+  pending: '已添加',
+  scanning: '扫描中',
+  ready: '已就绪',
+  offline: '离线',
+  error: '扫描异常',
+}
+let epoch = 0
+function reset() {
+  epoch++
+  picker.value = false
+  data.value = undefined
+  password.value = confirm.value = ''
+  visible.value = false
+  if (session.value) session.value.authenticated = false
+  page.value = 'home'
+}
+async function logout() {
+  try {
+    await request('logout', 'POST')
+    reset()
+  } catch (e) {
+    msg.error(explain(e))
+  }
+}
+function added() {
+  picker.value = false
+  void refresh()
+}
+async function refresh() {
+  const seq = ++epoch
+  try {
+    const result = await request<Snapshot>('state')
+    if (seq === epoch) {
+      data.value = result
+      error.value = ''
+    }
+  } catch (e) {
+    if (seq === epoch) error.value = explain(e)
+  }
+}
+async function init() {
+  error.value = ''
+  try {
+    session.value = await request<Session>('session')
+    if (session.value.authenticated) await refresh()
+  } catch (e) {
+    error.value = explain(e)
+  }
+}
+async function login() {
+  if (!session.value || busy.value) return
+  if (session.value.needsSetup && password.value !== confirm.value) {
+    error.value = '两次输入的密码不一致'
+    return
+  }
+  busy.value = true
+  try {
+    await request(session.value.needsSetup ? 'setup' : 'login', 'POST', { password: password.value })
+    password.value = confirm.value = ''
+    visible.value = false
+    await init()
+  } catch (e) {
+    error.value = explain(e)
+  } finally {
+    busy.value = false
+  }
+}
+function remove(l: Library) {
+  dialog.warning({
+    title: '移除共享目录？',
+    content: '移除「' + l.name + '」后，手机将无法访问其中的视频。电脑上的原文件会保留。',
+    positiveText: '移除共享',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      try {
+        await request('libraries/' + l.id, 'DELETE')
+        await refresh()
+        msg.success('已移除共享')
+      } catch (e) {
+        msg.error(explain(e))
+      }
+    },
+  })
+}
+let poll: ReturnType<typeof setInterval>
+onMounted(() => {
+  window.addEventListener('piko-logout', reset)
+  init()
+  let ticks = 0
+  poll = setInterval(() => {
+    if (data.value && !document.hidden && (data.value.progress.libraryId || ++ticks % 5 === 0)) refresh()
+  }, 1000)
+})
+onUnmounted(() => {
+  clearInterval(poll)
+  window.removeEventListener('piko-logout', reset)
+})
+</script>
+
+<template>
+  <main v-if="!data" class="login">
+    <section class="welcome">
+      <div class="intro">
+        <div class="brand"><img :src="'/logo.svg'" alt="" />Piko Server</div>
+        <Illustration />
+        <div>
+          <h2>电脑共享，手机观看</h2>
+          <p>视频保留在电脑上，通过局域网直接播放。</p>
+        </div>
+      </div>
+      <form v-if="session && !session.authenticated" @submit.prevent="login" class="credentials">
+        <h1>{{ session.needsSetup ? '设置管理密码' : '登录管理台' }}</h1>
+        <p>
+          {{
+            session.needsSetup
+              ? '首次使用，请为这台电脑设置管理密码。'
+              : '输入本机管理密码，继续管理视频共享。'
+          }}
+        </p>
+        <label
+          >管理密码
+          <span class="pass">
+            <input
+              :type="visible ? 'text' : 'password'"
+              v-model="password"
+              :autocomplete="session.needsSetup ? 'new-password' : 'current-password'"
+              required
+              minlength="10"
+              placeholder="至少 10 个字符"
+            />
+            <button
+              type="button"
+              :aria-label="visible ? '隐藏密码' : '显示密码'"
+              @click="visible = !visible"
+              class="icon"
+            >
+              <EyeOff v-if="visible" /><Eye v-else />
+            </button>
+          </span>
+        </label>
+        <label v-if="session.needsSetup"
+          >确认密码<input
+            :type="visible ? 'text' : 'password'"
+            v-model="confirm"
+            autocomplete="new-password"
+            required
+            placeholder="再次输入管理密码"
+        /></label>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <button class="primary" :disabled="busy">
+          {{ busy ? '请稍候…' : session.needsSetup ? '创建并进入' : '登录' }}<ArrowRight />
+        </button>
+      </form>
+      <div class="credentials" v-else>
+        <p>{{ error || '正在连接…' }}</p>
+        <button v-if="error" @click="init">重新连接</button>
+      </div>
+    </section>
+  </main>
+  <div v-else class="shell">
+    <aside>
+      <div class="brand"><img :src="'/logo.svg'" alt="" />Piko Server</div>
+      <nav>
+        <button
+          v-for="item in nav"
+          :key="item.id"
+          :aria-current="page === item.id ? 'page' : undefined"
+          @click="page = item.id"
+        >
+          <component :is="item.icon" />{{ item.title }}
+        </button>
+      </nav>
+      <div class="server-badge">
+        <Server />
+        <div>
+          <b>{{ data.settings.name }}</b><small>{{ data.version }}</small>
+        </div>
+      </div>
+      <button class="logout" aria-label="退出登录" @click="logout">
+        <LogOut /><span>退出登录</span>
+      </button>
+    </aside>
+    <main class="workspace">
+      <header class="topline">
+        <h1>{{ title }}</h1>
+        <button class="retry" v-if="error" @click="refresh"><RefreshCw />{{ error }}</button>
+        <span v-else class="live"><i></i>服务运行中</span>
+      </header>
+      <section v-if="page === 'home'" class="panel totals">
+        <div v-for="s in totals" :key="s.label">
+          <span><component :is="s.icon" /></span>
+          <div>
+            <small>{{ s.label }}</small><strong>{{ s.value }}</strong>
+          </div>
+        </div>
+      </section>
+      <div v-if="page !== 'settings' && page !== 'scan'">
+        <section class="panel libraries">
+          <header>
+            <h2>{{ page === 'home' ? '共享目录' : '所有目录' }}</h2>
+            <button class="primary" @click="picker = true"><FolderPlus />添加目录</button>
+          </header>
+          <div v-if="!data.libraries.length" class="empty">
+            <span class="folder-art"><FolderClosed /></span>
+            <h3>还没有共享目录</h3>
+            <p>添加电脑上的视频文件夹，开始建立媒体库。</p>
+          </div>
+          <article v-for="l in data.libraries" :key="l.id" class="library">
+            <FolderClosed class="folder-icon" />
+            <div class="metadata">
+              <h3>{{ l.name }}</h3>
+              <p :title="l.path">{{ l.path }}</p>
+              <small>{{ l.videos }} 个视频 &nbsp; / &nbsp; {{ size(l.bytes) }}</small>
+              <small v-if="l.detail">{{ l.detail }}</small>
+            </div>
+            <span :class="['status', l.status]"
+              ><Check v-if="l.status === 'ready'" />{{ labels[l.status] || l.status }}</span
+            >
+            <button class="icon remove" :aria-label="'移除 ' + l.name" @click="remove(l)">
+              <Trash2 />
+            </button>
+          </article>
+        </section>
+      </div>
+      <Preferences
+        v-if="page === 'settings'"
+        :settings="data.settings"
+        :network="data.network"
+        @saved="refresh"
+      />
+    </main>
+    <DirectoryPicker v-if="picker" @close="picker = false" @added="added" />
+  </div>
+</template>

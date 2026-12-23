@@ -10,14 +10,17 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
 var Version = "dev"
 
 type App struct {
-	db  *sql.DB
-	dir string
+	auth      adminAuth
+	libraryMu sync.Mutex
+	db        *sql.DB
+	dir       string
 }
 
 func New(dir string) (*App, error) {
@@ -53,7 +56,8 @@ func (a *App) Admin() http.Handler {
 		}
 		respond(w, 200, map[string]string{"status": "ok", "version": Version})
 	})
-	return mux
+	a.registerAdmin(mux)
+	return adminOnly(mux)
 }
 func Listen(host string, port int) (net.Listener, error) {
 	l, e := net.Listen("tcp4", net.JoinHostPort(host, fmt.Sprint(port)))

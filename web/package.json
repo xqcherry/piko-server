@@ -1,0 +1,29 @@
+{
+  "name": "piko-server-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "playwright test",
+    "format": "prettier --write src/ tests/ index.html vite.config.ts tsconfig.json",
+    "format:check": "prettier --check src/ tests/ index.html vite.config.ts tsconfig.json"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.96.0",
+    "naive-ui": "2.45.3",
+    "qrcode": "^1.5.4",
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24",
+    "@types/qrcode": "^1.5.5",
+    "@vitejs/plugin-vue": "^6",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "8.4.5",
+    "vue-tsc": "^3.2"
+  }
+}

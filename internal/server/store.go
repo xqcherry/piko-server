@@ -24,6 +24,12 @@ var migrations = []string{
  scan_minutes INTEGER NOT NULL DEFAULT 0,
  cache_mb INTEGER NOT NULL DEFAULT 512
  );`,
+	`CREATE TABLE libraries (
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
+ status TEXT NOT NULL DEFAULT 'pending', videos INTEGER NOT NULL DEFAULT 0,
+ bytes INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
+ detail TEXT NOT NULL DEFAULT ''
+ );`,
 }
 
 type Settings struct {
