@@ -132,8 +132,8 @@ jobs:
           - {target: linux-arm64, os: linux, arch: arm64, runner: ubuntu-latest, python: python3}
           - {target: windows-amd64, os: windows, arch: amd64, runner: windows-latest, python: python}
           - {target: windows-arm64, os: windows, arch: arm64, runner: windows-latest, python: python}
-          - {target: darwin-amd64, os: darwin, arch: amd64, runner: macos-latest, python: python3}
-          - {target: darwin-arm64, os: darwin, arch: arm64, runner: macos-latest, python: python3}
+          - {target: darwin-amd64, os: darwin, arch: amd64, runner: macos-15-intel, python: python3}
+          - {target: darwin-arm64, os: darwin, arch: arm64, runner: macos-15, python: python3}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
