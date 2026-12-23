@@ -1,0 +1,17 @@
+services:
+  piko-server:
+    image: piko-server:${PIKO_VERSION:-0.1.0-dev}-${PIKO_ARCH:-amd64}
+    container_name: piko-server
+    restart: unless-stopped
+    ports:
+      # 管理页只发布到宿主机回环地址。
+      - "127.0.0.1:9527:9527"
+      # 手机接口需要对局域网开放；可用 PIKO_MOBILE_BIND 指定宿主网卡地址。
+      - "${PIKO_MOBILE_BIND:-0.0.0.0}:9528:9528"
+    environment:
+      # 必须是手机能访问到的显式私网 IPv4（桥接模式通常填宿主机的局域网 IP）。
+      PIKO_CONTAINER_IP: ${PIKO_CONTAINER_IP:?请设置 PIKO_CONTAINER_IP 为私网 IPv4}
+    volumes:
+      - ${PIKO_DATA_DIR:-./data}:/data
+      - ${PIKO_MEDIA_DIR:-./media}:/media:ro
+    command: ["-data=/data", "-no-browser", "-admin-host=0.0.0.0"]

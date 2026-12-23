@@ -1,0 +1,53 @@
+Piko Server third-party notices
+==============================
+
+Piko Server is distributed under the GNU Affero General Public License v3.0
+(see LICENSE). It bundles the following third-party components:
+
+FFmpeg 8.1.4 (ffmpeg / ffprobe)
+-------------------------------
+Copyright (c) 2000-2026 the FFmpeg developers.
+
+Source: https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
+SHA-256: 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+
+The bundled binaries are built from the unmodified 8.1.4 source with the
+script in licenses/ffmpeg.sh. The configuration enables only the components
+needed for local metadata probing, cover extraction and simple stream
+inspection. GPL and non-free components are disabled:
+
+  --disable-gpl --disable-nonfree
+  --disable-network --disable-everything --disable-doc --disable-avdevice
+  --enable-static --disable-shared --enable-ffmpeg --enable-ffprobe
+  protocols: file, pipe
+  demuxers: mov, matroska, avi, flv, asf, mpegps, mpegts, ogg
+  decoders: h264, hevc, mpeg1video, mpeg2video, mpeg4, mjpeg, flv, h263,
+            vp8, vp9, theora, wmv1, wmv2, wmv3, vc1, prores, msmpeg4v3,
+            aac, mp3, ac3, vorbis, opus
+  muxers: image2, image2pipe
+  encoder: mjpeg
+  filters: scale, format, transpose, hflip, vflip, null
+
+Resulting license: LGPL version 2.1 or later. The full license text is in
+licenses/FFmpeg-LGPL-2.1.txt. Corresponding source is available from the URL
+above; the source archive hash is recorded so the exact source used can be
+obtained and rebuilt with licenses/ffmpeg.sh.
+
+Go modules
+----------
+The Go standard library and the following modules are compiled into the
+server. Their license files are copied unchanged into licenses/go-modules/
+at build time.
+
+  golang.org/x/crypto            BSD-3-Clause
+  golang.org/x/sys               BSD-3-Clause
+  modernc.org/sqlite             BSD-3-Clause (plus SQLite public domain)
+  modernc.org/libc               BSD-3-Clause
+  modernc.org/mathutil           BSD-3-Clause
+  modernc.org/memory             BSD-3-Clause
+  github.com/google/uuid         BSD-3-Clause
+  github.com/dustin/go-humanize  MIT
+  github.com/mattn/go-isatty     MIT
+  github.com/ncruces/go-strftime MIT
+  github.com/remyoudompheng/bigfft BSD-3-Clause
+

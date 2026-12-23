@@ -36,6 +36,29 @@ type Address struct {
 	Adapter string `json:"adapter"`
 }
 
+// ValidateAdminHost allows only loopback (host deployment) or the wildcard address
+// used inside a container whose published port is bound to the host loopback.
+func ValidateAdminHost(host string) error {
+	ip := net.ParseIP(host)
+	if ip == nil || ip.To4() == nil || (!ip.IsLoopback() && !ip.IsUnspecified()) {
+		return fmt.Errorf("管理地址仅允许本机回环或容器内 0.0.0.0：%q", host)
+	}
+	return nil
+}
+
+// ValidateContainerIP requires an explicit private IPv4 address so a container
+// never advertises a public or loopback address in pairing invitations.
+func ValidateContainerIP(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	ip := net.ParseIP(raw)
+	if ip == nil || ip.To4() == nil || !ip.IsPrivate() {
+		return fmt.Errorf("container-ip 必须是显式私网 IPv4 地址：%q", raw)
+	}
+	return nil
+}
+
 func (a *App) addresses() []Address {
 	if a.ContainerIP != "" {
 		return []Address{{IP: a.ContainerIP, Adapter: "Docker 主机"}}
