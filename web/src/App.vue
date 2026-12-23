@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useMessage, useDialog } from 'naive-ui'
+import { NSwitch, useMessage, useDialog } from 'naive-ui'
 import {
   LayoutDashboard,
   Folders,
@@ -10,6 +10,7 @@ import {
   FolderPlus,
   HardDrive,
   Film,
+  Images,
   ArrowRight,
   Trash2,
   Check,
@@ -57,7 +58,12 @@ const totals = computed(() => {
       value: libs.reduce((n, l) => n + l.videos, 0).toLocaleString('zh-CN'),
       icon: Film,
     },
-    { label: '视频总大小', value: size(libs.reduce((n, l) => n + l.bytes, 0)), icon: HardDrive },
+    {
+      label: '图片数量',
+      value: libs.reduce((n, l) => n + l.images, 0).toLocaleString('zh-CN'),
+      icon: Images,
+    },
+    { label: '媒体总大小', value: size(libs.reduce((n, l) => n + l.bytes, 0)), icon: HardDrive },
   ]
 })
 const labels: Record<string, string> = {
@@ -138,10 +144,38 @@ async function rescan(l: Library) {
     msg.error(explain(e))
   }
 }
+const updatingImages = ref(new Set<string>())
+function toggleImages(library: Library) {
+  const { id, name, includeImages } = library
+  const change = async () => {
+    if (updatingImages.value.has(id)) return
+    updatingImages.value.add(id)
+    try {
+      await request('libraries/' + id + '/images', 'PUT', { includeImages: !includeImages })
+      await refresh()
+      msg.success(includeImages ? '已停止共享图片，原文件仍在电脑上' : '已开启图片共享，正在扫描目录')
+    } catch (e) {
+      msg.error(explain(e))
+    } finally {
+      updatingImages.value.delete(id)
+    }
+  }
+  if (includeImages) {
+    void change()
+    return
+  }
+  dialog.warning({
+    title: '开启图片共享？',
+    content: '已配对的设备将能查看「' + name + '」及其所有子目录中的图片原件。',
+    positiveText: '开启共享',
+    negativeText: '取消',
+    onPositiveClick: change,
+  })
+}
 function remove(l: Library) {
   dialog.warning({
     title: '移除共享目录？',
-    content: '移除「' + l.name + '」后，手机将无法访问其中的视频。电脑上的原文件会保留。',
+    content: '移除「' + l.name + '」后，手机将无法访问其中的媒体文件。电脑上的原文件会保留。',
     positiveText: '移除共享',
     negativeText: '取消',
     onPositiveClick: async () => {
@@ -183,7 +217,7 @@ onUnmounted(() => {
         <Illustration />
         <div>
           <h2>电脑共享，手机观看</h2>
-          <p>视频保留在电脑上，通过局域网直接播放。</p>
+          <p>视频和图片保留在电脑上，通过局域网浏览。</p>
         </div>
       </div>
       <form v-if="session && !session.authenticated" @submit.prevent="login" class="credentials">
@@ -192,7 +226,7 @@ onUnmounted(() => {
           {{
             session.needsSetup
               ? '首次使用，请为这台电脑设置管理密码。'
-              : '输入本机管理密码，继续管理视频共享。'
+              : '输入本机管理密码，继续管理共享目录。'
           }}
         </p>
         <label
@@ -282,14 +316,28 @@ onUnmounted(() => {
           <div v-if="!data.libraries.length" class="empty">
             <span class="folder-art"><FolderClosed /></span>
             <h3>还没有共享目录</h3>
-            <p>添加电脑上的视频文件夹，开始建立媒体库。</p>
+            <p>添加电脑上的文件夹，选择要共享的媒体。</p>
           </div>
           <article v-for="l in data.libraries" :key="l.id" class="library">
             <FolderClosed class="folder-icon" />
             <div class="metadata">
               <h3>{{ l.name }}</h3>
               <p :title="l.path">{{ l.path }}</p>
-              <small>{{ l.videos }} 个视频 &nbsp; / &nbsp; {{ size(l.bytes) }}</small>
+              <small class="counts">
+                <span>{{ l.videos }} 个视频</span>
+                <span v-if="l.includeImages">{{ l.images }} 张图片</span>
+                <span>{{ size(l.bytes) }}</span>
+              </small>
+              <div class="image-option">
+                <NSwitch
+                  size="small"
+                  :aria-label="'共享图片 ' + l.name"
+                  :value="l.includeImages"
+                  :loading="updatingImages.has(l.id)"
+                  @update:value="toggleImages(l)"
+                />
+                <span>共享图片</span>
+              </div>
               <small v-if="l.detail">{{ l.detail }}</small>
             </div>
             <span :class="['status', l.status]"

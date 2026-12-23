@@ -40,6 +40,7 @@ server. Their license files are copied unchanged into licenses/go-modules/
 at build time.
 
   golang.org/x/crypto            BSD-3-Clause
+  golang.org/x/image             BSD-3-Clause
   golang.org/x/sys               BSD-3-Clause
   modernc.org/sqlite             BSD-3-Clause (plus SQLite public domain)
   modernc.org/libc               BSD-3-Clause

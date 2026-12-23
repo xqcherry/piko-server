@@ -297,7 +297,7 @@ nav button[aria-current] {
 }
 .totals {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 22px;
   padding: 26px 0;
 }
@@ -327,6 +327,10 @@ nav button[aria-current] {
 .totals > div:nth-child(3) span {
   background: #e5eef9;
   color: #335588;
+}
+.totals > div:nth-child(4) span {
+  background: #f2edf8;
+  color: #77518d;
 }
 .totals svg:not(.illustration) {
   width: 24px;
@@ -410,6 +414,27 @@ progress {
 }
 .metadata small {
   margin-top: 4px;
+}
+.metadata .counts {
+  display: flex;
+  gap: 2px 14px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.image-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--green);
+}
+.picker .image-option {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 550;
 }
 .status {
   display: inline-flex;
@@ -519,7 +544,7 @@ code {
   gap: 4px;
 }
 .directory-list {
-  height: min(33dvh, 288px);
+  height: clamp(100px, 100dvh - 540px, 264px);
   overflow: auto;
   margin-top: 12px;
   padding: 4px;
@@ -545,6 +570,14 @@ code {
   text-align: center;
 }
 @media (max-width: 1120px) {
+  .totals > div {
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .totals span {
+    width: 38px;
+    height: 38px;
+  }
   .overview {
     grid-template-columns: 1fr;
   }
@@ -639,7 +672,12 @@ code {
   .panel {
     padding: 18px;
   }
+  .totals > div:nth-child(3) {
+    border-left: none;
+  }
   .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
     padding: 18px 0;
     text-align: center;
     margin-bottom: 16px;

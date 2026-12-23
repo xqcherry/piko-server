@@ -13,6 +13,8 @@ export interface Library {
   status: string
   bytes: number
   videos: number
+  images: number
+  includeImages: boolean
   updated: number
   detail: string
 }

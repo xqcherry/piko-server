@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,18 +15,20 @@ import (
 )
 
 type Library struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Path    string `json:"path"`
-	Status  string `json:"status"`
-	Videos  int    `json:"videos"`
-	Bytes   int64  `json:"bytes"`
-	Updated int64  `json:"updated"`
-	Detail  string `json:"detail"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Path          string `json:"path"`
+	Status        string `json:"status"`
+	Videos        int    `json:"videos"`
+	Images        int    `json:"images"`
+	IncludeImages bool   `json:"includeImages"`
+	Bytes         int64  `json:"bytes"`
+	Updated       int64  `json:"updated"`
+	Detail        string `json:"detail"`
 }
 
 func (a *App) libraries(ctx context.Context) ([]Library, error) {
-	rows, e := a.db.QueryContext(ctx, `SELECT id,name,path,status,videos,bytes,updated,detail FROM libraries ORDER BY rowid`)
+	rows, e := a.db.QueryContext(ctx, `SELECT id,name,path,status,videos,images,include_images,bytes,updated,detail FROM libraries ORDER BY rowid`)
 	if e != nil {
 		return nil, e
 	}
@@ -32,7 +36,7 @@ func (a *App) libraries(ctx context.Context) ([]Library, error) {
 	libs := []Library{}
 	for rows.Next() {
 		var l Library
-		if e = rows.Scan(&l.ID, &l.Name, &l.Path, &l.Status, &l.Videos, &l.Bytes, &l.Updated, &l.Detail); e != nil {
+		if e = rows.Scan(&l.ID, &l.Name, &l.Path, &l.Status, &l.Videos, &l.Images, &l.IncludeImages, &l.Bytes, &l.Updated, &l.Detail); e != nil {
 			return nil, e
 		}
 		libs = append(libs, l)
@@ -105,8 +109,9 @@ func overlaps(dir, path string) bool {
 
 func (a *App) addLibrary(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
+		Name          string `json:"name"`
+		Path          string `json:"path"`
+		IncludeImages bool   `json:"includeImages"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -158,13 +163,71 @@ func (a *App) addLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := rand.Text()
-	if _, e = a.db.ExecContext(r.Context(), "INSERT INTO libraries(id,name,path,root_key) VALUES(?,?,?,?)", id, name, path, key); e != nil {
+	if _, e = a.db.ExecContext(r.Context(), "INSERT INTO libraries(id,name,path,root_key,include_images) VALUES(?,?,?,?,?)", id, name, path, key, input.IncludeImages); e != nil {
 		internalError(w)
 		return
 	}
 	a.scan.notify()
 	respond(w, 201, map[string]string{"id": id})
 }
+
+// A disabled library must lose all image rows and their cached previews immediately,
+// even if the drive is offline. Never rely on a later scan to enforce this choice.
+func (a *App) shareImages(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IncludeImages *bool `json:"includeImages"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.IncludeImages == nil {
+		fail(w, 400, "请选择是否共享图片")
+		return
+	}
+	a.libraryMu.Lock()
+	defer a.libraryMu.Unlock()
+	ctx, id, enabled := r.Context(), r.PathValue("id"), *in.IncludeImages
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		internalError(w)
+		return
+	}
+	defer tx.Rollback()
+
+	var previous bool
+	err = tx.QueryRowContext(ctx, "SELECT include_images FROM libraries WHERE id=?", id).Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 404, "共享目录不存在")
+		return
+	}
+	if err != nil {
+		internalError(w)
+		return
+	}
+	if enabled == previous {
+		w.WriteHeader(204)
+		return
+	}
+	if !enabled {
+		if _, err = tx.ExecContext(ctx, "DELETE FROM items WHERE library_id=? AND kind IN ('image','failed_image')", id); err != nil {
+			internalError(w)
+			return
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE libraries SET include_images=?,images=0,status='pending',detail='',
+        bytes=COALESCE((SELECT sum(size) FROM items WHERE library_id=? AND kind='video'),0) WHERE id=?`, enabled, id, id)
+	if err != nil || tx.Commit() != nil {
+		internalError(w)
+		return
+	}
+	a.scan.interrupt(id)
+	if !enabled {
+		a.active.interruptImages(id)
+	}
+	a.scan.notify()
+	w.WriteHeader(204)
+}
+
 func (a *App) removeLibrary(w http.ResponseWriter, r *http.Request) {
 	a.libraryMu.Lock()
 	defer a.libraryMu.Unlock()

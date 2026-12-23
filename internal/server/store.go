@@ -33,6 +33,9 @@ var migrations = []string{
 	mediaTables,
 	`CREATE TABLE identity (slot INTEGER PRIMARY KEY CHECK(slot=1),certificate BLOB NOT NULL,private_key BLOB NOT NULL);
  CREATE TABLE devices (id TEXT PRIMARY KEY,name TEXT NOT NULL,token_hash BLOB UNIQUE NOT NULL,created INTEGER NOT NULL,last_seen INTEGER NOT NULL);`,
+	`ALTER TABLE libraries ADD COLUMN include_images INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE libraries ADD COLUMN images INTEGER NOT NULL DEFAULT 0;
+ CREATE INDEX mixed_folder ON items(parent,kind!='folder',name,id);`,
 }
 
 type Settings struct {

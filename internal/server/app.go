@@ -27,6 +27,7 @@ type App struct {
 	scan            scanner
 	ffprobe, ffmpeg string
 	encoders        chan struct{}
+	imageDecoder    chan struct{}
 	covers          coverQueue
 	auth            adminAuth
 	libraryMu       sync.Mutex
@@ -44,7 +45,12 @@ func New(dir string) (*App, error) {
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &App{db: db, dir: path, ctx: ctx, cancel: cancel, ffprobe: tool("ffprobe"), ffmpeg: tool("ffmpeg"), encoders: make(chan struct{}, 2), scan: scanner{wake: make(chan struct{}, 1)}}
+	app := &App{
+		db: db, dir: path, ctx: ctx, cancel: cancel,
+		ffprobe: tool("ffprobe"), ffmpeg: tool("ffmpeg"),
+		encoders: make(chan struct{}, 2), imageDecoder: make(chan struct{}, 1),
+		scan: scanner{wake: make(chan struct{}, 1)},
+	}
 	if e = app.loadIdentity(); e != nil {
 		app.Close()
 		return nil, fmt.Errorf("初始化服务端身份失败：%w", e)

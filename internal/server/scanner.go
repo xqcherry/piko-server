@@ -83,12 +83,15 @@ func (a *App) rescan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) scanNext(parent context.Context) bool {
+	// Claim and install cancellation together, so a sharing change cannot miss the worker.
+	a.libraryMu.Lock()
 	var l Library
 	var key string
 	e := a.db.QueryRowContext(parent, `UPDATE libraries SET status='scanning',detail=''
  WHERE id=(SELECT id FROM libraries WHERE status='pending' ORDER BY updated,rowid LIMIT 1)
- RETURNING id,path,root_key`).Scan(&l.ID, &l.Path, &key)
+ RETURNING id,path,root_key,include_images`).Scan(&l.ID, &l.Path, &key, &l.IncludeImages)
 	if e != nil {
+		a.libraryMu.Unlock()
 		return false
 	}
 	ctx, cancel := context.WithCancel(parent)
@@ -96,13 +99,15 @@ func (a *App) scanNext(parent context.Context) bool {
 	a.scan.cancel = cancel
 	a.scan.current = Progress{Library: l.ID}
 	a.scan.mu.Unlock()
+	a.libraryMu.Unlock()
 	defer func() { cancel(); a.scan.report(Progress{}) }()
 	status, detail := a.index(ctx, l, key)
-	_, _ = a.db.ExecContext(ctx, `UPDATE libraries SET status=?, detail=?, updated=? WHERE id=?`, status, detail, time.Now().Unix(), l.ID)
+	_, _ = a.db.ExecContext(ctx, `UPDATE libraries SET status=?, detail=?, updated=? WHERE id=? AND status='scanning' AND include_images=?`, status, detail, time.Now().Unix(), l.ID, l.IncludeImages)
 	return true
 }
 
-func enumerate(ctx context.Context, root *os.Root, library string) ([]Item, error) {
+func enumerate(ctx context.Context, root *os.Root, l Library) ([]Item, error) {
+	library := l.ID
 	items := []Item{}
 	err := fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, e error) error {
 		if e != nil {
@@ -125,7 +130,12 @@ func enumerate(ctx context.Context, root *os.Root, library string) ([]Item, erro
 		}
 		it := Item{ID: itemID(library, rel), Parent: itemID(library, path.Dir(rel)), lib: library, rel: rel, Name: d.Name(), Kind: "folder"}
 		if !d.IsDir() {
-			if !videoExt(d.Name()) {
+			switch {
+			case videoExt(d.Name()):
+				it.Kind = "video"
+			case l.IncludeImages && imageFormat(d.Name()) != "":
+				it.Kind = "image"
+			default:
 				return nil
 			}
 			fi, err := d.Info()
@@ -135,7 +145,6 @@ func enumerate(ctx context.Context, root *os.Root, library string) ([]Item, erro
 			if !fi.Mode().IsRegular() {
 				return nil
 			}
-			it.Kind = "video"
 			it.Size, it.MTime = fi.Size(), fi.ModTime().UnixNano()
 			it.Version = digest(fmt.Sprintf("%s:%d:%d", it.ID, it.Size, it.MTime))
 		}
@@ -172,10 +181,10 @@ func (a *App) index(ctx context.Context, l Library, key string) (string, string)
 		return "offline", offline
 	}
 	defer root.Close()
-	if a.ffprobe == "" {
+	if a.ffprobe == "" && !l.IncludeImages {
 		return "error", "未找到 ffprobe，请安装媒体工具后重启服务。"
 	}
-	items, e := enumerate(ctx, root, l.ID)
+	items, e := enumerate(ctx, root, l)
 	if e != nil {
 		return "offline", "目录读取不完整，请检查文件权限后重试。已保留上次索引。"
 	}
@@ -183,6 +192,8 @@ func (a *App) index(ctx context.Context, l Library, key string) (string, string)
 	if e != nil {
 		return "error", badDB
 	}
+	missingProbe := false
+	hasVideos := false
 	p := Progress{Library: l.ID, Total: len(items)}
 	a.scan.report(p)
 	for _, it := range items {
@@ -191,8 +202,20 @@ func (a *App) index(ctx context.Context, l Library, key string) (string, string)
 		}
 		old, exists := known[it.ID]
 		delete(known, it.ID)
-		unchanged := exists && old.version == it.Version && (old.kind == it.Kind || old.kind == "failed")
-		if unchanged && old.kind == "failed" {
+		failed := old.kind == "failed" || old.kind == "failed_image"
+		unchanged := exists && old.version == it.Version && (old.kind == it.Kind || failed)
+		if it.Kind == "video" {
+			hasVideos = true
+			if a.ffprobe == "" && !unchanged {
+				// A missing video tool must not turn a photo-only library into an error,
+				// or permanently cache a probe failure for a new movie.
+				missingProbe = true
+				p.Done++
+				a.scan.report(p)
+				continue
+			}
+		}
+		if unchanged && failed {
 			p.Failed++
 		}
 		if !unchanged {
@@ -217,17 +240,21 @@ func (a *App) index(ctx context.Context, l Library, key string) (string, string)
 	}
 	detail := ""
 	if p.Failed > 0 {
-		detail = fmt.Sprintf("%d 个视频无法读取，已跳过", p.Failed)
+		detail = fmt.Sprintf("%d 个媒体文件无法读取，已跳过。", p.Failed)
 	}
-	if a.ffmpeg == "" {
-		detail += " 未找到 ffmpeg，封面不可用。"
+	if missingProbe {
+		detail += "未找到 ffprobe，已跳过新增或变更的视频。"
+	}
+	if hasVideos && a.ffmpeg == "" {
+		detail += "未找到 ffmpeg，视频封面不可用。"
 	}
 	return "ready", detail
 }
 
 func (a *App) analyze(ctx context.Context, root *os.Root, it *Item, p *Progress) error {
 	var f *os.File
-	if it.Kind == "video" {
+	var thumb []byte
+	if it.Kind != "folder" {
 		var e error
 		f, e = openItem(root, *it)
 		if errors.Is(e, fs.ErrNotExist) {
@@ -237,14 +264,30 @@ func (a *App) analyze(ctx context.Context, root *os.Root, it *Item, p *Progress)
 			defer f.Close()
 		}
 		p.Probed++
-		if e != nil || probeVideo(ctx, a.ffprobe, f, it) != nil {
+		if it.Kind == "image" {
+			if e == nil {
+				thumb, e = a.prepareImage(ctx, f, it)
+			}
+			if e != nil {
+				it.Kind = "failed_image"
+				p.Failed++
+			}
+		} else if e != nil || probeVideo(ctx, a.ffprobe, f, it) != nil {
 			p.Failed++
 			it.Kind = "failed"
 		}
 	}
+	// Reject late results from a scanner that was decoding while sharing was disabled.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	_, e := a.db.ExecContext(ctx, `INSERT OR REPLACE INTO items
  (id,library_id,parent,rel,name,kind,size,mtime,version,duration,width,height)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, it.ID, it.lib, it.Parent, it.rel, it.Name, it.Kind, it.Size, it.MTime, it.Version, it.Duration, it.Width, it.Height)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,? FROM libraries WHERE id=? AND (include_images OR ? NOT IN ('image','failed_image'))`,
+		it.ID, it.lib, it.Parent, it.rel, it.Name, it.Kind, it.Size, it.MTime, it.Version, it.Duration, it.Width, it.Height, it.lib, it.Kind)
+	if e == nil && it.Kind == "image" {
+		a.storeCover(ctx, *it, thumb)
+	}
 	if e == nil && it.Kind == "video" && a.ffmpeg != "" {
 		_, _ = a.makeCover(ctx, f, *it)
 	}
@@ -262,8 +305,9 @@ func (a *App) finishIndex(ctx context.Context, lib string, removed map[string]si
 			return e
 		}
 	}
-	if _, e = tx.ExecContext(ctx, `UPDATE libraries SET (videos,bytes)=
- (SELECT count(*),COALESCE(sum(size),0) FROM items WHERE library_id=? AND kind='video')
+	if _, e = tx.ExecContext(ctx, `UPDATE libraries SET (videos,images,bytes)=
+ (SELECT count(*) FILTER (WHERE kind='video'),count(*) FILTER (WHERE kind='image'),COALESCE(sum(size),0)
+ FROM items WHERE library_id=? AND kind IN ('video','image'))
  WHERE id=?`, lib, lib); e != nil {
 		return e
 	}

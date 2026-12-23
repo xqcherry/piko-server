@@ -21,17 +21,18 @@ import (
 
 // Item deliberately excludes host paths and local file identities from the API.
 type Item struct {
-	ID       string `json:"id"`
-	Parent   string `json:"parentId"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Size     int64  `json:"size,omitempty"`
-	MTime    int64  `json:"-"`
-	Duration int64  `json:"durationMs,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Version  string `json:"version,omitempty"`
-	lib, rel string
+	ID         string `json:"id"`
+	Parent     string `json:"parentId"`
+	ParentName string `json:"parentName,omitempty"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size,omitempty"`
+	MTime      int64  `json:"-"`
+	Duration   int64  `json:"durationMs,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+	Version    string `json:"version,omitempty"`
+	lib, rel   string
 }
 
 func digest(s string) string {
@@ -86,7 +87,8 @@ func openLibrary(path, key string) (*os.Root, error) {
 }
 func openItem(root *os.Root, it Item) (*os.File, error) {
 	local, e := filepath.Localize(it.rel)
-	if e != nil || !filepath.IsLocal(local) || !videoExt(local) {
+	valid := it.Kind == "video" && videoExt(local) || it.Kind == "image" && imageFormat(local) != ""
+	if e != nil || !filepath.IsLocal(local) || !valid {
 		return nil, fs.ErrInvalid
 	}
 	info, e := root.Lstat(local)

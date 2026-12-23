@@ -45,7 +45,7 @@ func (q *coverQueue) acquire(ctx context.Context, key string) (func(), error) {
 	}
 }
 
-// Cache entries live in SQLite; a deleted/changed video cannot leave behind a reusable thumbnail.
+// Cache entries live in SQLite; a deleted/changed file cannot leave behind a reusable thumbnail.
 func (a *App) cached(ctx context.Context, it Item) ([]byte, error) {
 	var b []byte
 	err := a.db.QueryRowContext(ctx, "SELECT jpeg FROM covers WHERE id=? AND version=?", it.ID, it.Version).Scan(&b)
@@ -61,25 +61,34 @@ func (a *App) makeCover(ctx context.Context, f *os.File, it Item) ([]byte, error
 		return nil, err
 	}
 	defer release()
-	select {
-	case a.encoders <- struct{}{}:
-		defer func() { <-a.encoders }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
 	if data, e := a.cached(ctx, it); e == nil {
 		return data, nil
 	}
-	data, e := cover(ctx, a.ffmpeg, f, it)
-	if e != nil {
-		return nil, e
+	var data []byte
+	if it.Kind == "image" {
+		data, err = a.prepareImage(ctx, f, &it)
+	} else {
+		select {
+		case a.encoders <- struct{}{}:
+			defer func() { <-a.encoders }()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		data, err = cover(ctx, a.ffmpeg, f, it)
 	}
-	_, e = a.db.ExecContext(ctx, `INSERT OR REPLACE INTO covers(id,version,jpeg,used)
+	if err != nil {
+		return nil, err
+	}
+	a.storeCover(ctx, it, data)
+	return data, nil
+}
+
+func (a *App) storeCover(ctx context.Context, it Item, data []byte) {
+	_, e := a.db.ExecContext(ctx, `INSERT OR REPLACE INTO covers(id,version,jpeg,used)
  SELECT id,version,?,? FROM items WHERE id=? AND version=?`, data, time.Now().Unix(), it.ID, it.Version)
 	if e == nil {
 		_ = a.prune(ctx)
 	}
-	return data, nil
 }
 func (a *App) prune(ctx context.Context) error {
 	tx, e := a.db.BeginTx(ctx, nil)

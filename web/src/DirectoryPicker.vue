@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { NModal, NCard, useMessage } from 'naive-ui'
+import { ref, onMounted, watch } from 'vue'
+import { NModal, NCard, NSwitch, useMessage } from 'naive-ui'
 import { ArrowUp, ArrowRight, ChevronRight, Folder, X } from '@lucide/vue'
 import { request, type Directory, explain, leaf } from './api'
 
@@ -8,8 +8,12 @@ const emit = defineEmits<{ close: []; added: [] }>()
 const dir = ref<Directory>()
 const path = ref(''),
   name = ref(''),
+  includeImages = ref(false),
   busy = ref(false)
 const msg = useMessage()
+watch(path, () => {
+  includeImages.value = false
+})
 async function browse(value: string) {
   if (busy.value) return
   busy.value = true
@@ -26,7 +30,11 @@ async function add() {
   if (busy.value) return
   busy.value = true
   try {
-    await request('libraries', 'POST', { path: path.value, name: name.value })
+    await request('libraries', 'POST', {
+      path: path.value,
+      name: name.value,
+      includeImages: includeImages.value,
+    })
     msg.success('已添加共享目录')
     emit('added')
   } catch (e) {
@@ -50,7 +58,7 @@ onMounted(() => browse(''))
         <h2>添加共享目录</h2>
         <button aria-label="关闭" class="icon" @click="emit('close')"><X /></button>
       </header>
-      <p>仅共享所选目录及其子目录中的视频，手机只能读取。</p>
+      <p>默认只共享此目录及子目录中的视频。已配对的设备只能读取。</p>
       <div class="quick-links">
         <button v-for="(root, i) in dir?.roots" :key="root" @click="browse(root)">
           {{ i === 0 ? '主目录' : root === '/' ? '根目录' : root }}
@@ -89,6 +97,10 @@ onMounted(() => browse(''))
           :placeholder="leaf(path) || '默认使用目录名'"
           maxlength="100"
       /></label>
+      <div class="image-option">
+        <NSwitch v-model:value="includeImages" aria-label="同时共享图片" :disabled="busy" />
+        <div>同时共享图片<small>包含子目录中的 JPG、JPEG、PNG、WebP 和 GIF 原图</small></div>
+      </div>
       <footer>
         <button @click="emit('close')">取消</button
         ><button class="primary" :disabled="busy || !path" @click="add">添加此目录</button>

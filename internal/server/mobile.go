@@ -23,11 +23,13 @@ func (a *App) Mobile() http.Handler {
 			internalError(w)
 			return
 		}
-		respond(w, 200, map[string]any{"name": s.Name, "serverId": s.ID, "apiVersion": 1})
+		respond(w, 200, map[string]any{"name": s.Name, "serverId": s.ID, "apiVersion": 1, "supportsImages": true})
 	})
 	mux.HandleFunc("GET /api/v1/libraries", a.listLibraries)
 	mux.HandleFunc("GET /api/v1/files", a.listItems)
 	mux.HandleFunc("GET /api/v1/videos", a.listItems)
+	mux.HandleFunc("GET /api/v1/media", a.listItems)
+	mux.HandleFunc("GET /api/v1/image/{id}", a.original)
 	mux.HandleFunc("GET /api/v1/thumbnail/{id}", a.thumbnail)
 	mux.HandleFunc("GET /api/v1/stream/{id}", a.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -48,10 +50,12 @@ func (a *App) Mobile() http.Handler {
 }
 
 type LibraryView struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Videos int    `json:"videos"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Status        string `json:"status"`
+	Videos        int    `json:"videos"`
+	Images        int    `json:"images"`
+	IncludeImages bool   `json:"includeImages"`
 }
 
 func (a *App) listLibraries(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +66,7 @@ func (a *App) listLibraries(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]LibraryView, 0, len(libs))
 	for _, l := range libs {
-		items = append(items, LibraryView{l.ID, l.Name, l.Status, l.Videos})
+		items = append(items, LibraryView{ID: l.ID, Name: l.Name, Status: l.Status, Videos: l.Videos, Images: l.Images, IncludeImages: l.IncludeImages})
 	}
 	respond(w, 200, map[string]any{"items": items})
 }
@@ -95,20 +99,52 @@ func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
 		internalError(w)
 		return
 	}
-	fields := "SELECT id,parent,kind,name,size,mtime,version,duration,width,height FROM items WHERE "
-	var kind, name, after string
-	recursive := r.URL.Path == "/api/v1/videos"
+	// Old clients reject unknown item types. The default directory and the feed
+	// endpoint therefore keep their video-only contract; mixed browsing opts in.
+	recursive := r.URL.Path != "/api/v1/files"
+	filter := q.Get("kind")
+	if filter == "" {
+		filter = "video"
+		if r.URL.Path == "/api/v1/media" {
+			filter = "all"
+		}
+	}
+	if (filter != "video" && filter != "image" && filter != "all") ||
+		(r.URL.Path == "/api/v1/videos" && filter != "video") {
+		fail(w, 400, "媒体类型无效")
+		return
+	}
+	video, picture, directory := "video", "image", "folder"
+	if recursive {
+		directory = ""
+	}
+	if filter == "video" {
+		picture = ""
+	}
+	if filter == "image" {
+		video = ""
+	}
 	if rel != "" {
 		rel += "/"
 	}
+	var name, after string
+	group := -1
 	if cursor != "" {
-		var parent string
+		var kind, parent string
 		err := a.db.QueryRowContext(ctx, "SELECT kind,name,rel,parent FROM items WHERE id=? AND library_id=?", cursor, lib).Scan(&kind, &name, &after, &parent)
-		if err != nil || kind == "failed" || (recursive && (kind != "video" || !strings.HasPrefix(after, rel))) || (!recursive && parent != folder) {
+		if err != nil || (kind != video && kind != picture && kind != directory) ||
+			(recursive && !strings.HasPrefix(after, rel)) || (!recursive && parent != folder) {
 			fail(w, 400, "分页位置已失效，请刷新")
 			return
 		}
+		group = 1
+		if kind == "folder" {
+			group = 0
+		}
 	}
+	fields := `SELECT i.id,i.parent,COALESCE(p.name,l.name),i.kind,i.name,i.size,i.mtime,i.version,i.duration,i.width,i.height
+ FROM items i JOIN libraries l ON l.id=i.library_id LEFT JOIN items p ON p.id=i.parent
+ WHERE i.library_id=? AND i.kind IN (?,?,?) AND (i.kind!='image' OR l.include_images=1) AND `
 	var rows *sql.Rows
 	if recursive {
 		// The upper bound increments the trailing slash in the directory prefix.
@@ -116,9 +152,12 @@ func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
 		if rel == "" {
 			end = "\xff"
 		}
-		rows, e = a.db.QueryContext(ctx, fields+`library_id=? AND kind='video' AND rel>=? AND rel<? AND rel>? ORDER BY rel LIMIT ?`, lib, rel, end, after, limit+1)
+		rows, e = a.db.QueryContext(ctx, fields+`i.rel>=? AND i.rel<? AND i.rel>? ORDER BY i.rel LIMIT ?`,
+			lib, video, picture, directory, rel, end, after, limit+1)
 	} else {
-		rows, e = a.db.QueryContext(ctx, fields+`parent=? AND kind IN ('folder','video') AND (kind,name,id)>(?,?,?) ORDER BY kind,name,id LIMIT ?`, folder, kind, name, cursor, limit+1)
+		// Keep directories first, then interleave pictures and videos by file name.
+		rows, e = a.db.QueryContext(ctx, fields+`i.parent=? AND (i.kind!='folder',i.name,i.id)>(?,?,?)
+ ORDER BY i.kind!='folder',i.name,i.id LIMIT ?`, lib, video, picture, directory, folder, group, name, cursor, limit+1)
 	}
 	if e != nil {
 		internalError(w)
@@ -132,7 +171,7 @@ func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var it Item
-		if err := rows.Scan(&it.ID, &it.Parent, &it.Kind, &it.Name, &it.Size, &it.MTime, &it.Version, &it.Duration, &it.Width, &it.Height); err != nil {
+		if err := rows.Scan(&it.ID, &it.Parent, &it.ParentName, &it.Kind, &it.Name, &it.Size, &it.MTime, &it.Version, &it.Duration, &it.Width, &it.Height); err != nil {
 			internalError(w)
 			return
 		}
@@ -145,11 +184,12 @@ func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, page)
 }
 
-func (a *App) video(ctx context.Context, id string) (Item, *os.File, error) {
+func (a *App) openMedia(ctx context.Context, id, kind string) (Item, *os.File, error) {
 	var it Item
 	var dir, key string
-	e := a.db.QueryRowContext(ctx, `SELECT i.id,i.name,i.rel,i.size,i.mtime,i.duration,i.version,l.path,l.root_key FROM items i
- JOIN libraries l ON l.id=i.library_id WHERE i.id=? AND i.kind='video'`, id).Scan(&it.ID, &it.Name, &it.rel, &it.Size, &it.MTime, &it.Duration, &it.Version, &dir, &key)
+	e := a.db.QueryRowContext(ctx, `SELECT i.id,i.kind,i.name,i.rel,i.size,i.mtime,i.duration,i.version,l.path,l.root_key FROM items i
+ JOIN libraries l ON l.id=i.library_id WHERE i.id=? AND (i.kind='video' OR (i.kind='image' AND l.include_images=1))
+ AND (?='' OR i.kind=?)`, id, kind, kind).Scan(&it.ID, &it.Kind, &it.Name, &it.rel, &it.Size, &it.MTime, &it.Duration, &it.Version, &dir, &key)
 	if e != nil {
 		return it, nil, e
 	}
@@ -163,9 +203,9 @@ func (a *App) video(ctx context.Context, id string) (Item, *os.File, error) {
 }
 func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	it, f, e := a.video(ctx, r.PathValue("id"))
+	it, f, e := a.openMedia(ctx, r.PathValue("id"), "")
 	if e != nil {
-		fail(w, 404, "视频不存在或已更改")
+		fail(w, 404, "媒体文件不存在或已更改")
 		return
 	}
 	defer f.Close()
@@ -175,6 +215,9 @@ func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 	if e != nil {
 		fail(w, 404, "封面暂不可用")
+		return
+	}
+	if ctx.Err() != nil {
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
@@ -198,10 +241,18 @@ func (f cancellableFile) Seek(offset int64, whence int) (int64, error) {
 	return f.file.Seek(offset, whence)
 }
 func (a *App) stream(w http.ResponseWriter, r *http.Request) {
+	a.serveMedia(w, r, "video")
+}
+
+func (a *App) original(w http.ResponseWriter, r *http.Request) {
+	a.serveMedia(w, r, "image")
+}
+
+func (a *App) serveMedia(w http.ResponseWriter, r *http.Request, kind string) {
 	ctx := r.Context()
-	it, f, e := a.video(ctx, r.PathValue("id"))
+	it, f, e := a.openMedia(ctx, r.PathValue("id"), kind)
 	if e != nil {
-		fail(w, 404, "视频不存在或已更改")
+		fail(w, 404, "媒体文件不存在或已更改")
 		return
 	}
 	defer f.Close()
@@ -211,7 +262,9 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	content := mime.TypeByExtension(strings.ToLower(filepath.Ext(it.Name)))
-	if !strings.HasPrefix(content, "video/") {
+	if kind == "image" {
+		content = "image/" + imageFormat(it.Name)
+	} else if !strings.HasPrefix(content, "video/") {
 		content = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", content)

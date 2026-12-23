@@ -94,6 +94,7 @@ func (a *App) registerAdmin(mux *http.ServeMux) {
 	private("POST /admin/browse", a.browse)
 	private("POST /admin/libraries", a.addLibrary)
 	private("POST /admin/libraries/{id}/scan", a.rescan)
+	private("PUT /admin/libraries/{id}/images", a.shareImages)
 	private("DELETE /admin/libraries/{id}", a.removeLibrary)
 }
 func (a *App) session(w http.ResponseWriter, r *http.Request) {

@@ -124,15 +124,24 @@ func (a *App) pair(w http.ResponseWriter, r *http.Request) {
 
 type lease struct {
 	library string
+	image   bool
 	cancel  context.CancelFunc
 }
 
 func (active *activeRequests) interruptLibrary(id string) {
+	active.interrupt(id, false)
+}
+
+func (active *activeRequests) interruptImages(id string) {
+	active.interrupt(id, true)
+}
+
+func (active *activeRequests) interrupt(id string, imagesOnly bool) {
 	active.Lock()
 	defer active.Unlock()
 	for _, leases := range active.byDevice {
 		for _, lease := range leases {
-			if lease.library == id {
+			if lease.library == id && (!imagesOnly || lease.image) {
 				lease.cancel()
 			}
 		}
@@ -171,10 +180,12 @@ func (a *App) authorize(r *http.Request) (*http.Request, func(), bool) {
 	}
 	hash := sha256.Sum256([]byte(raw))
 	var id, library string
+	var image bool
 	var last int64
 	a.active.Lock()
 	defer a.active.Unlock()
-	if e := a.db.QueryRowContext(r.Context(), `SELECT id,last_seen,COALESCE((SELECT library_id FROM items WHERE id=?),'') FROM devices WHERE token_hash=?`, path.Base(r.URL.Path), hash[:]).Scan(&id, &last, &library); e != nil {
+	if e := a.db.QueryRowContext(r.Context(), `SELECT d.id,d.last_seen,COALESCE(i.library_id,''),COALESCE(i.kind='image',0)
+ FROM devices d LEFT JOIN items i ON i.id=? WHERE d.token_hash=?`, path.Base(r.URL.Path), hash[:]).Scan(&id, &last, &library, &image); e != nil {
 		return nil, nil, false
 	}
 	now := time.Now().Unix()
@@ -188,7 +199,7 @@ func (a *App) authorize(r *http.Request) (*http.Request, func(), bool) {
 	if a.active.byDevice[id] == nil {
 		a.active.byDevice[id] = make(map[*http.Request]lease)
 	}
-	a.active.byDevice[id][r] = lease{library, cancel}
+	a.active.byDevice[id][r] = lease{library: library, image: image, cancel: cancel}
 	cleanup := func() {
 		cancel()
 		a.active.Lock()
