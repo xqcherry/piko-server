@@ -179,5 +179,6 @@ func (a *App) removeLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.scan.interrupt(id)
+	a.active.interruptLibrary(id)
 	w.WriteHeader(204)
 }

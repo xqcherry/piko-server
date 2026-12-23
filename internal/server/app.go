@@ -17,6 +17,10 @@ import (
 var Version = "dev"
 
 type App struct {
+	net             network
+	pairing         pairState
+	active          activeRequests
+	ContainerIP     string
 	ctx             context.Context
 	cancel          context.CancelFunc
 	wg              sync.WaitGroup
@@ -40,11 +44,18 @@ func New(dir string) (*App, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{db: db, dir: path, ctx: ctx, cancel: cancel, ffprobe: tool("ffprobe"), ffmpeg: tool("ffmpeg"), encoders: make(chan struct{}, 2), scan: scanner{wake: make(chan struct{}, 1)}}
+	if e = app.loadIdentity(); e != nil {
+		app.Close()
+		return nil, fmt.Errorf("初始化服务端身份失败：%w", e)
+	}
 	return app, nil
 }
-func (a *App) Start() { a.startScanner() }
+func (a *App) Start() { a.startNetwork(); a.startScanner() }
 func (a *App) Close() error {
 	a.cancel()
+	a.net.Lock()
+	a.stopNetwork()
+	a.net.Unlock()
 	a.wg.Wait()
 	return a.db.Close()
 }

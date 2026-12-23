@@ -1,0 +1,232 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func (a *App) Mobile() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/info", func(w http.ResponseWriter, r *http.Request) {
+		s, e := a.settings(r.Context())
+		if e != nil {
+			internalError(w)
+			return
+		}
+		respond(w, 200, map[string]any{"name": s.Name, "serverId": s.ID, "apiVersion": 1})
+	})
+	mux.HandleFunc("GET /api/v1/libraries", a.listLibraries)
+	mux.HandleFunc("GET /api/v1/files", a.listItems)
+	mux.HandleFunc("GET /api/v1/videos", a.listItems)
+	mux.HandleFunc("GET /api/v1/thumbnail/{id}", a.thumbnail)
+	mux.HandleFunc("GET /api/v1/stream/{id}", a.stream)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if r.Method == "POST" && r.URL.Path == "/api/v1/pair" {
+			a.pair(w, r)
+			return
+		}
+		authed, cleanup, ok := a.authorize(r)
+		if !ok {
+			fail(w, 401, "设备未授权，请重新配对")
+			return
+		}
+		defer cleanup()
+		mux.ServeHTTP(w, authed)
+	})
+}
+
+type LibraryView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Videos int    `json:"videos"`
+}
+
+func (a *App) listLibraries(w http.ResponseWriter, r *http.Request) {
+	libs, e := a.libraries(r.Context())
+	if e != nil {
+		internalError(w)
+		return
+	}
+	items := make([]LibraryView, 0, len(libs))
+	for _, l := range libs {
+		items = append(items, LibraryView{l.ID, l.Name, l.Status, l.Videos})
+	}
+	respond(w, 200, map[string]any{"items": items})
+}
+
+type Page struct {
+	Items []Item `json:"items"`
+	Next  string `json:"nextCursor"`
+}
+
+func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	folder, cursor := q.Get("folderId"), q.Get("cursor")
+	limit := 100
+	if q.Has("limit") {
+		limit, _ = strconv.Atoi(q.Get("limit"))
+	}
+	if limit < 1 || limit > 300 || len(folder) > 64 || folder == "" || len(cursor) > 64 {
+		fail(w, 400, "分页参数或目录无效")
+		return
+	}
+	ctx := r.Context()
+	var lib, rel string
+	e := a.db.QueryRowContext(ctx, `SELECT id,'' FROM libraries WHERE id=?
+ UNION ALL SELECT library_id,rel FROM items WHERE id=? AND kind='folder'`, folder, folder).Scan(&lib, &rel)
+	if errors.Is(e, sql.ErrNoRows) {
+		fail(w, 404, "目录不存在")
+		return
+	}
+	if e != nil {
+		internalError(w)
+		return
+	}
+	fields := "SELECT id,parent,kind,name,size,mtime,version,duration,width,height FROM items WHERE "
+	var kind, name, after string
+	recursive := r.URL.Path == "/api/v1/videos"
+	if rel != "" {
+		rel += "/"
+	}
+	if cursor != "" {
+		var parent string
+		err := a.db.QueryRowContext(ctx, "SELECT kind,name,rel,parent FROM items WHERE id=? AND library_id=?", cursor, lib).Scan(&kind, &name, &after, &parent)
+		if err != nil || kind == "failed" || (recursive && (kind != "video" || !strings.HasPrefix(after, rel))) || (!recursive && parent != folder) {
+			fail(w, 400, "分页位置已失效，请刷新")
+			return
+		}
+	}
+	var rows *sql.Rows
+	if recursive {
+		// The upper bound increments the trailing slash in the directory prefix.
+		end := strings.TrimSuffix(rel, "/") + "0"
+		if rel == "" {
+			end = "\xff"
+		}
+		rows, e = a.db.QueryContext(ctx, fields+`library_id=? AND kind='video' AND rel>=? AND rel<? AND rel>? ORDER BY rel LIMIT ?`, lib, rel, end, after, limit+1)
+	} else {
+		rows, e = a.db.QueryContext(ctx, fields+`parent=? AND kind IN ('folder','video') AND (kind,name,id)>(?,?,?) ORDER BY kind,name,id LIMIT ?`, folder, kind, name, cursor, limit+1)
+	}
+	if e != nil {
+		internalError(w)
+		return
+	}
+	defer rows.Close()
+	page := Page{Items: make([]Item, 0, limit)}
+	for rows.Next() {
+		if len(page.Items) == limit {
+			page.Next = page.Items[limit-1].ID
+			break
+		}
+		var it Item
+		if err := rows.Scan(&it.ID, &it.Parent, &it.Kind, &it.Name, &it.Size, &it.MTime, &it.Version, &it.Duration, &it.Width, &it.Height); err != nil {
+			internalError(w)
+			return
+		}
+		page.Items = append(page.Items, it)
+	}
+	if rows.Err() != nil {
+		internalError(w)
+		return
+	}
+	respond(w, 200, page)
+}
+
+func (a *App) video(ctx context.Context, id string) (Item, *os.File, error) {
+	var it Item
+	var dir, key string
+	e := a.db.QueryRowContext(ctx, `SELECT i.id,i.name,i.rel,i.size,i.mtime,i.duration,i.version,l.path,l.root_key FROM items i
+ JOIN libraries l ON l.id=i.library_id WHERE i.id=? AND i.kind='video'`, id).Scan(&it.ID, &it.Name, &it.rel, &it.Size, &it.MTime, &it.Duration, &it.Version, &dir, &key)
+	if e != nil {
+		return it, nil, e
+	}
+	root, e := openLibrary(dir, key)
+	if e != nil {
+		return it, nil, e
+	}
+	defer root.Close()
+	f, e := openItem(root, it)
+	return it, f, e
+}
+func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	it, f, e := a.video(ctx, r.PathValue("id"))
+	if e != nil {
+		fail(w, 404, "视频不存在或已更改")
+		return
+	}
+	defer f.Close()
+	data, e := a.cached(ctx, it)
+	if e != nil {
+		data, e = a.makeCover(ctx, f, it)
+	}
+	if e != nil {
+		fail(w, 404, "封面暂不可用")
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("ETag", strconv.Quote(it.Version))
+	if r.Method != "HEAD" {
+		_, _ = w.Write(data)
+	}
+}
+
+type cancellableFile struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (f cancellableFile) Read(b []byte) (int, error) {
+	if e := f.ctx.Err(); e != nil {
+		return 0, e
+	}
+	return f.file.Read(b)
+}
+func (f cancellableFile) Seek(offset int64, whence int) (int64, error) {
+	return f.file.Seek(offset, whence)
+}
+func (a *App) stream(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	it, f, e := a.video(ctx, r.PathValue("id"))
+	if e != nil {
+		fail(w, 404, "视频不存在或已更改")
+		return
+	}
+	defer f.Close()
+	if len(r.Header.Values("Range")) > 1 || strings.Contains(r.Header.Get("Range"), ",") {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", it.Size))
+		fail(w, 416, "仅支持单段 Range")
+		return
+	}
+	content := mime.TypeByExtension(strings.ToLower(filepath.Ext(it.Name)))
+	if !strings.HasPrefix(content, "video/") {
+		content = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", content)
+	w.Header().Set("ETag", strconv.Quote(it.Version))
+	// Revocation interrupts both reads and blocked writes. Do not leave a deadline on a reused connection.
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now())
+	})
+	defer func() {
+		if !stop() {
+			<-done
+		}
+	}()
+	http.ServeContent(w, r, it.Name, time.Unix(0, it.MTime), cancellableFile{ctx, f})
+}

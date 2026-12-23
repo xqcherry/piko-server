@@ -18,8 +18,12 @@ import {
   Server,
   RefreshCw,
   ScanLine,
+  Smartphone,
+  QrCode,
 } from '@lucide/vue'
 import DirectoryPicker from './DirectoryPicker.vue'
+import Invitation from './Invitation.vue'
+import Devices from './Devices.vue'
 import Preferences from './Preferences.vue'
 import Illustration from './Illustration.vue'
 import { request, explain, size, type Library, type Snapshot, type Session } from './api'
@@ -27,11 +31,13 @@ import { request, explain, size, type Library, type Snapshot, type Session } fro
 const nav = [
   { id: 'home', title: '概览', icon: LayoutDashboard },
   { id: 'folders', title: '共享目录', icon: Folders },
+  { id: 'devices', title: '设备管理', icon: Smartphone },
   { id: 'scan', title: '扫描任务', icon: ScanLine },
   { id: 'settings', title: '设置', icon: Settings2 },
 ]
 const page = ref('home'),
-  picker = ref(false)
+  picker = ref(false),
+  pairing = ref(false)
 const session = ref<Session>(),
   data = ref<Snapshot>()
 const password = ref(''),
@@ -65,6 +71,7 @@ let epoch = 0
 function reset() {
   epoch++
   picker.value = false
+  pairing.value = false
   data.value = undefined
   password.value = confirm.value = ''
   visible.value = false
@@ -154,7 +161,12 @@ onMounted(() => {
   init()
   let ticks = 0
   poll = setInterval(() => {
-    if (data.value && !document.hidden && (data.value.progress.libraryId || ++ticks % 5 === 0)) refresh()
+    if (
+      data.value &&
+      !document.hidden &&
+      (pairing.value || data.value.progress.libraryId || ++ticks % 5 === 0)
+    )
+      refresh()
   }, 1000)
 })
 onUnmounted(() => {
@@ -260,8 +272,9 @@ onUnmounted(() => {
           </div>
         </div>
       </section>
-      <div v-if="page !== 'settings' && page !== 'scan'">
-        <section class="panel libraries">
+      <div v-if="page !== 'settings' && page !== 'scan'" :class="{ overview: page !== 'folders' }">
+        <Devices v-if="page === 'devices'" :devices="data.devices" @refresh="refresh" />
+        <section v-else class="panel libraries">
           <header>
             <h2>{{ page === 'home' ? '共享目录' : '所有目录' }}</h2>
             <button class="primary" @click="picker = true"><FolderPlus />添加目录</button>
@@ -286,6 +299,19 @@ onUnmounted(() => {
               <Trash2 />
             </button>
           </article>
+        </section>
+        <section v-if="page !== 'folders'" class="panel connection">
+          <Illustration />
+          <h2>手机连接</h2>
+          <template v-if="data.network.url">
+            <p>在同一局域网，用 Piko 扫码配对。</p>
+            <code>{{ data.network.url }}</code>
+            <button class="primary" @click="pairing = true"><QrCode />连接手机</button>
+          </template>
+          <template v-else>
+            <p>{{ data.network.notice || '选择本机的局域网地址，再使用 Piko 扫码配对。' }}</p>
+            <button class="primary" @click="page = 'settings'">设置连接地址<ArrowRight /></button>
+          </template>
         </section>
       </div>
       <section class="panel libraries" v-if="page === 'scan'">
@@ -328,6 +354,7 @@ onUnmounted(() => {
         @saved="refresh"
       />
     </main>
+    <Invitation v-if="pairing" :devices="data.devices" @close="pairing = false" />
     <DirectoryPicker v-if="picker" @close="picker = false" @added="added" />
   </div>
 </template>

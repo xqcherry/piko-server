@@ -87,6 +87,9 @@ func (a *App) registerAdmin(mux *http.ServeMux) {
 	}
 	private("POST /admin/logout", a.logout)
 	private("GET /admin/state", a.dashboard)
+	private("POST /admin/invitation", a.invite)
+	private("DELETE /admin/invitation", func(w http.ResponseWriter, r *http.Request) { a.pairing.clear(); w.WriteHeader(204) })
+	private("DELETE /admin/devices/{id}", a.revoke)
 	private("PUT /admin/settings", a.updateSettings)
 	private("POST /admin/browse", a.browse)
 	private("POST /admin/libraries", a.addLibrary)
@@ -170,6 +173,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
+	a.pairing.clear()
 	if c, e := r.Cookie(adminCookie); e == nil {
 		a.auth.Lock()
 		delete(a.auth.sessions, sha256.Sum256([]byte(c.Value)))
@@ -190,7 +194,12 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		internalError(w)
 		return
 	}
-	respond(w, 200, map[string]any{"settings": cfg, "devices": []string{}, "network": map[string]any{"addresses": []string{}}, "libraries": libs, "progress": a.scan.progress(), "version": Version})
+	devices, e := a.devices(ctx)
+	if e != nil {
+		internalError(w)
+		return
+	}
+	respond(w, 200, map[string]any{"settings": cfg, "devices": devices, "network": a.networkInfo(), "libraries": libs, "progress": a.scan.progress(), "version": Version})
 }
 
 func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
@@ -219,7 +228,7 @@ type settingError struct{ msg string }
 
 func (e *settingError) Error() string { return e.msg }
 func (a *App) saveSettings(r *http.Request, s Settings) error {
-	_, e := a.db.ExecContext(r.Context(), "UPDATE settings SET name=?,scan_minutes=?,cache_mb=? WHERE slot=1", s.Name, s.ScanMinutes, s.CacheMB)
+	e := a.configure(r.Context(), s, true)
 	if e == nil {
 		e = a.prune(r.Context())
 	}

@@ -31,6 +31,8 @@ var migrations = []string{
  detail TEXT NOT NULL DEFAULT ''
  );`,
 	mediaTables,
+	`CREATE TABLE identity (slot INTEGER PRIMARY KEY CHECK(slot=1),certificate BLOB NOT NULL,private_key BLOB NOT NULL);
+ CREATE TABLE devices (id TEXT PRIMARY KEY,name TEXT NOT NULL,token_hash BLOB UNIQUE NOT NULL,created INTEGER NOT NULL,last_seen INTEGER NOT NULL);`,
 }
 
 type Settings struct {
