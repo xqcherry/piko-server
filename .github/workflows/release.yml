@@ -170,6 +170,14 @@ jobs:
         if: matrix.os == 'linux'
         shell: bash
         run: |
+          case "${{ matrix.target }}" in
+            *-amd64) want=x86_64 ;;
+            *-arm64) want=aarch64 ;;
+          esac
+          if [ "$(uname -m)" != "$want" ]; then
+            echo "host $(uname -m) cannot execute ${{ matrix.target }} binaries; architecture was checked by verify_package.py"
+            exit 0
+          fi
           mkdir -p /tmp/verify
           tar -xzf "dist/Piko-LAN-Server-${VERSION}-${{ matrix.target }}.tar.gz" -C /tmp/verify
           "/tmp/verify/Piko-LAN-Server-${VERSION}-${{ matrix.target }}/piko-server" -version
