@@ -1,0 +1,9 @@
+/out/
+/piko-server
+/piko-server.exe
+/web/node_modules/
+/web/public/dist/
+/web/test-results/
+/web/playwright-report/
+*.log
+.DS_Store
