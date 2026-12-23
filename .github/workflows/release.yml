@@ -132,8 +132,6 @@ jobs:
           - {target: linux-arm64, os: linux, arch: arm64, runner: ubuntu-latest, python: python3}
           - {target: windows-amd64, os: windows, arch: amd64, runner: windows-latest, python: python}
           - {target: windows-arm64, os: windows, arch: arm64, runner: windows-latest, python: python}
-          - {target: darwin-amd64, os: darwin, arch: amd64, runner: macos-latest, python: python3}
-          - {target: darwin-arm64, os: darwin, arch: arm64, runner: macos-latest, python: python3}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -189,33 +187,76 @@ jobs:
         run: |
           Expand-Archive -Path "dist/Piko-LAN-Server-$env:VERSION-windows-amd64.zip" -DestinationPath "$env:RUNNER_TEMP/verify"
           & "$env:RUNNER_TEMP/verify/Piko-LAN-Server-$env:VERSION-windows-amd64/piko-server.exe" -version
-      - name: Verify macOS DMG
-        if: matrix.os == 'darwin'
-        shell: bash
-        run: |
-          dmg="dist/Piko-LAN-Server-${VERSION}-${{ matrix.target }}.dmg"
-          hdiutil verify "$dmg"
-          mount="$(mktemp -d)"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
-          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
-          app="$mount/Piko LAN.app"
-          test -x "$app/Contents/MacOS/piko-server"
-          test -x "$app/Contents/Resources/bin/ffmpeg"
-          test -x "$app/Contents/Resources/bin/ffprobe"
-          case "${{ matrix.arch }}" in
-            amd64) want=x86_64 ;;
-            arm64) want=arm64 ;;
-          esac
-          lipo -archs "$app/Contents/MacOS/piko-server" | grep -q "$want"
-          lipo -archs "$app/Contents/Resources/bin/ffmpeg" | grep -q "$want"
-          if [ "$(uname -m)" = "$want" ]; then
-            "$app/Contents/MacOS/piko-server" -version
-            "$app/Contents/Resources/bin/ffprobe" -version | head -1
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}
           path: dist/Piko-LAN-Server-${{ needs.prepare.outputs.version }}-${{ matrix.target }}.*
+          if-no-files-found: error
+          retention-days: 7
+
+  package-macos:
+    needs: [prepare, media, test]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TOOLS_DIR: ${{ github.workspace }}/media-tools
+      TARGETS: darwin-amd64 darwin-arm64
+      PYTHON: python3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: media-darwin-amd64
+          path: media-tools/darwin-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: media-darwin-arm64
+          path: media-tools/darwin-arm64
+      - name: Package macOS DMGs
+        shell: bash
+        run: bash build/package.sh
+      - name: Verify macOS DMGs
+        shell: bash
+        run: |
+          for target in darwin-amd64 darwin-arm64; do
+            "$PYTHON" build/verify_package.py "$target" "$VERSION" dist
+            dmg="dist/Piko-LAN-Server-${VERSION}-${target}.dmg"
+            hdiutil verify "$dmg"
+            mount="$(mktemp -d)"
+            hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+            app="$mount/Piko LAN.app"
+            test -x "$app/Contents/MacOS/piko-server"
+            test -x "$app/Contents/Resources/bin/ffmpeg"
+            test -x "$app/Contents/Resources/bin/ffprobe"
+            case "$target" in
+              *-amd64) want=x86_64 ;;
+              *-arm64) want=arm64 ;;
+            esac
+            lipo -archs "$app/Contents/MacOS/piko-server" | grep -q "$want"
+            lipo -archs "$app/Contents/Resources/bin/ffmpeg" | grep -q "$want"
+            if [ "$(uname -m)" = "$want" ]; then
+              "$app/Contents/MacOS/piko-server" -version
+              "$app/Contents/Resources/bin/ffprobe" -version | head -1
+            fi
+            hdiutil detach "$mount"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos
+          path: dist/Piko-LAN-Server-${{ needs.prepare.outputs.version }}-darwin-*.dmg
           if-no-files-found: error
           retention-days: 7
 
@@ -291,7 +332,7 @@ jobs:
           test "$ok" = true
 
   bundle:
-    needs: [prepare, package, docker]
+    needs: [prepare, package, package-macos, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
