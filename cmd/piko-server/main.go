@@ -46,6 +46,7 @@ func run() error {
 		return e
 	}
 	defer app.Close()
+	app.Start()
 	log.Printf("Piko Server %s  管理地址 http://%s", server.Version, l.Addr())
 	if !*noBrowser {
 		openBrowser("http://" + l.Addr().String())

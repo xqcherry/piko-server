@@ -90,6 +90,7 @@ func (a *App) registerAdmin(mux *http.ServeMux) {
 	private("PUT /admin/settings", a.updateSettings)
 	private("POST /admin/browse", a.browse)
 	private("POST /admin/libraries", a.addLibrary)
+	private("POST /admin/libraries/{id}/scan", a.rescan)
 	private("DELETE /admin/libraries/{id}", a.removeLibrary)
 }
 func (a *App) session(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +190,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		internalError(w)
 		return
 	}
-	respond(w, 200, map[string]any{"settings": cfg, "devices": []string{}, "network": map[string]any{"addresses": []string{}}, "libraries": libs, "progress": map[string]any{}, "version": Version})
+	respond(w, 200, map[string]any{"settings": cfg, "devices": []string{}, "network": map[string]any{"addresses": []string{}}, "libraries": libs, "progress": a.scan.progress(), "version": Version})
 }
 
 func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
@@ -219,6 +220,8 @@ type settingError struct{ msg string }
 func (e *settingError) Error() string { return e.msg }
 func (a *App) saveSettings(r *http.Request, s Settings) error {
 	_, e := a.db.ExecContext(r.Context(), "UPDATE settings SET name=?,scan_minutes=?,cache_mb=? WHERE slot=1", s.Name, s.ScanMinutes, s.CacheMB)
-
+	if e == nil {
+		e = a.prune(r.Context())
+	}
 	return e
 }

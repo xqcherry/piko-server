@@ -146,11 +146,23 @@ func (a *App) addLibrary(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "该目录与已有共享目录重复或重叠")
 		return
 	}
+	f, e := os.Open(path)
+	if e != nil {
+		fail(w, 400, "目录不可读")
+		return
+	}
+	key, e := fileKey(f)
+	f.Close()
+	if e != nil {
+		fail(w, 400, "无法获取目录标识")
+		return
+	}
 	id := rand.Text()
-	if _, e = a.db.ExecContext(r.Context(), "INSERT INTO libraries(id,name,path) VALUES(?,?,?)", id, name, path); e != nil {
+	if _, e = a.db.ExecContext(r.Context(), "INSERT INTO libraries(id,name,path,root_key) VALUES(?,?,?,?)", id, name, path, key); e != nil {
 		internalError(w)
 		return
 	}
+	a.scan.notify()
 	respond(w, 201, map[string]string{"id": id})
 }
 func (a *App) removeLibrary(w http.ResponseWriter, r *http.Request) {
@@ -166,5 +178,6 @@ func (a *App) removeLibrary(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "共享目录不存在")
 		return
 	}
+	a.scan.interrupt(id)
 	w.WriteHeader(204)
 }

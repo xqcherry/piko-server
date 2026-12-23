@@ -17,6 +17,7 @@ import {
   EyeOff,
   Server,
   RefreshCw,
+  ScanLine,
 } from '@lucide/vue'
 import DirectoryPicker from './DirectoryPicker.vue'
 import Preferences from './Preferences.vue'
@@ -26,6 +27,7 @@ import { request, explain, size, type Library, type Snapshot, type Session } fro
 const nav = [
   { id: 'home', title: '概览', icon: LayoutDashboard },
   { id: 'folders', title: '共享目录', icon: Folders },
+  { id: 'scan', title: '扫描任务', icon: ScanLine },
   { id: 'settings', title: '设置', icon: Settings2 },
 ]
 const page = ref('home'),
@@ -53,7 +55,7 @@ const totals = computed(() => {
   ]
 })
 const labels: Record<string, string> = {
-  pending: '已添加',
+  pending: '等待扫描',
   scanning: '扫描中',
   ready: '已就绪',
   offline: '离线',
@@ -118,6 +120,15 @@ async function login() {
     error.value = explain(e)
   } finally {
     busy.value = false
+  }
+}
+async function rescan(l: Library) {
+  try {
+    await request('libraries/' + l.id + '/scan', 'POST')
+    msg.success('已加入扫描队列')
+    await refresh()
+  } catch (e) {
+    msg.error(explain(e))
   }
 }
 function remove(l: Library) {
@@ -277,6 +288,39 @@ onUnmounted(() => {
           </article>
         </section>
       </div>
+      <section class="panel libraries" v-if="page === 'scan'">
+        <header>
+          <h2>索引进度</h2>
+          <button @click="refresh"><RefreshCw />刷新</button>
+        </header>
+        <p v-if="!data.libraries.length">添加共享目录后，扫描任务会自动开始。</p>
+        <article v-for="l in data.libraries" :key="l.id" class="library">
+          <div class="metadata">
+            <h3>{{ l.name }}</h3>
+            <template v-if="l.id === data.progress.libraryId">
+              <progress :value="data.progress.done" :max="Math.max(data.progress.total, 1)"></progress>
+              <small
+                >已检查 {{ data.progress.done }} / {{ data.progress.total }} 项，探测
+                {{ data.progress.probed }} 个，失败 {{ data.progress.failed }} 个</small
+              >
+            </template>
+            <small v-else>{{
+              l.updated ? '上次扫描 ' + new Date(l.updated * 1000).toLocaleString() : '等待首次扫描'
+            }}</small>
+            <small v-if="l.detail">{{ l.detail }}</small>
+          </div>
+          <span :class="['status', l.status]">{{ labels[l.status] }}</span>
+          <button
+            class="icon"
+            :aria-label="'重新扫描 ' + l.name"
+            title="重新扫描"
+            :disabled="['scanning', 'pending'].includes(l.status)"
+            @click="rescan(l)"
+          >
+            <RefreshCw />
+          </button>
+        </article>
+      </section>
       <Preferences
         v-if="page === 'settings'"
         :settings="data.settings"

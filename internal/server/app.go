@@ -17,10 +17,16 @@ import (
 var Version = "dev"
 
 type App struct {
-	auth      adminAuth
-	libraryMu sync.Mutex
-	db        *sql.DB
-	dir       string
+	ctx             context.Context
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
+	scan            scanner
+	ffprobe, ffmpeg string
+	encoders        chan struct{}
+	auth            adminAuth
+	libraryMu       sync.Mutex
+	db              *sql.DB
+	dir             string
 }
 
 func New(dir string) (*App, error) {
@@ -32,10 +38,14 @@ func New(dir string) (*App, error) {
 	if e != nil {
 		return nil, e
 	}
-	app := &App{db: db, dir: path}
+	ctx, cancel := context.WithCancel(context.Background())
+	app := &App{db: db, dir: path, ctx: ctx, cancel: cancel, ffprobe: tool("ffprobe"), ffmpeg: tool("ffmpeg"), encoders: make(chan struct{}, 2), scan: scanner{wake: make(chan struct{}, 1)}}
 	return app, nil
 }
+func (a *App) Start() { a.startScanner() }
 func (a *App) Close() error {
+	a.cancel()
+	a.wg.Wait()
 	return a.db.Close()
 }
 

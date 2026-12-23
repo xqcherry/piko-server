@@ -30,6 +30,7 @@ var migrations = []string{
  bytes INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
  detail TEXT NOT NULL DEFAULT ''
  );`,
+	mediaTables,
 }
 
 type Settings struct {
