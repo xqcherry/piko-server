@@ -44,6 +44,20 @@
 
 配对成功后，手机即可浏览共享目录中的视频和图片。配对码是一次性的，设备授权可以在服务端「设备管理」中查看和撤销。
 
+## 从源码构建
+
+需要 Go 1.26+、Node.js、npm，并确保 `ffmpeg`、`ffprobe` 在 `PATH` 中。
+
+```bash
+git clone https://github.com/xqcherry/piko-server.git
+cd piko-server
+(cd web && npm ci && npm run build)
+go build -trimpath -o piko-server ./cmd/piko-server
+./piko-server
+```
+
+开发时也可以直接运行 `go run ./cmd/piko-server`。如需生成包含 `ffmpeg`/`ffprobe` 的独立分发包，请参考 `build/README.md` 中的打包说明。
+
 ## 运行参数
 
 | 参数 | 说明 |
@@ -113,41 +127,6 @@ docker compose logs -f --tail=50
 - 服务端只应部署在局域网或受信任的内网中，不要将管理端口或手机接口端口直接映射到公网。
 - 需要远程访问时，建议使用 WireGuard、Tailscale 或 SSH 隧道。
 - 数据目录包含管理员密码摘要、设备凭据、证书身份和封面缓存；升级或迁移前请先备份。
-
-## 常见问题
-
-**macOS 打开应用提示无法验证？**
-
-当前分发包未做 Apple Developer ID 签名与公证。请在「隐私与安全性」中允许该应用，或使用右键“打开”。如需长期分发，可使用自己的 Apple 开发者证书签名。
-
-**Windows 首次运行出现 SmartScreen 提示？**
-
-当前分发包未做代码签名，可以点击“更多信息”→“仍要运行”。如果不接受该提示，请自行使用代码签名证书签名后再分发。
-
-**手机找不到服务端？**
-
-确认手机和电脑连接同一局域网，服务端已启动，`9528` 端口未被防火墙拦截，并且路由器没有开启 AP 隔离或访客网络隔离。Docker 部署时还要确认 `PIKO_CONTAINER_IP` 填写的是宿主机的局域网 IP。
-
-**图片列表为空？**
-
-服务端默认只共享视频。请在管理页为对应目录开启「共享图片」，保存后等待扫描完成；支持 JPG、JPEG、PNG、WebP 和 GIF。
-
-**Docker 里添加目录提示路径不存在？**
-
-管理页运行在容器内，只能看到 compose 中挂载的目录。请把宿主机目录挂载到 `/media/<名称>`，然后在管理页中添加 `/media/<名称>`，不要填写宿主机的绝对路径。
-
-**如何升级或迁移服务端？**
-
-先停止服务端，备份数据目录，再替换程序或更新 Docker 镜像。保留原数据目录即可保留设置、设备授权和封面缓存；跨机器迁移后如果目录路径或局域网地址变化，需要重新添加目录或重新配对。
-
-**从源码运行需要什么？**
-
-准备 Go 1.26+、Node.js 和 npm，并确保 `ffmpeg`、`ffprobe` 在 PATH 中：
-
-```sh
-(cd web && npm ci && npm run build)
-go run ./cmd/piko-server
-```
 
 ## 许可与致谢
 

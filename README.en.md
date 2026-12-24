@@ -44,6 +44,20 @@
 
 After pairing, the phone can browse the shared videos and images. Pairing codes are single-use, and device authorizations can be viewed and revoked under **Devices** in the server admin page.
 
+## Build from source
+
+You need Go 1.26+, Node.js and npm, with `ffmpeg` and `ffprobe` available in `PATH`.
+
+```bash
+git clone https://github.com/xqcherry/piko-server.git
+cd piko-server
+(cd web && npm ci && npm run build)
+go build -trimpath -o piko-server ./cmd/piko-server
+./piko-server
+```
+
+For development you can also run `go run ./cmd/piko-server`. To build standalone packages that include `ffmpeg`/`ffprobe`, see the packaging instructions in `build/README.md`.
+
 ## Command-line options
 
 | Option | Description |
@@ -113,41 +127,6 @@ Notes:
 - Deploy the server only on a LAN or trusted internal network. Do not map the admin port or phone API port directly to the public internet.
 - For remote access, use WireGuard, Tailscale, or an SSH tunnel.
 - The data directory contains the administrator password hash, device credentials, certificate identity, and cover cache. Back it up before upgrading or migrating.
-
-## FAQ
-
-**macOS says the app cannot be verified?**
-
-The current package is not signed or notarized with an Apple Developer ID. Allow it in **Privacy & Security**, or right-click and choose **Open**. For long-term distribution, sign it with your own Apple developer certificate.
-
-**Windows shows a SmartScreen warning on first launch?**
-
-The current package is not code-signed. Choose **More info → Run anyway**. If that is not acceptable, sign it with your own code-signing certificate before distributing it.
-
-**Can't find the server from my phone?**
-
-Make sure the phone and computer are on the same LAN, the server is running, port `9528` is not blocked by a firewall, and the router is not using AP isolation or guest-network isolation. For Docker, make sure `PIKO_CONTAINER_IP` is the host's LAN IP.
-
-**The image list is empty?**
-
-Videos are shared by default. Enable **Share images** for the corresponding folder in the admin page, save, and wait for scanning to finish. JPG, JPEG, PNG, WebP, and GIF are supported.
-
-**Docker says a folder path does not exist?**
-
-The admin page runs inside the container and can only see directories mounted in Compose. Mount the host directory under `/media/<name>`, then add `/media/<name>` in the admin page instead of the host's absolute path.
-
-**How do I upgrade or migrate the server?**
-
-Stop the server, back up the data directory, then replace the program or update the Docker image. Keeping the data directory preserves settings, device authorizations, and cover cache. If the media paths or LAN address change after migrating machines, add the folders again or pair the client again.
-
-**What is needed to run from source?**
-
-Go 1.26+, Node.js and npm, with `ffmpeg` and `ffprobe` available in `PATH`:
-
-```sh
-(cd web && npm ci && npm run build)
-go run ./cmd/piko-server
-```
 
 ## License and credits
 
