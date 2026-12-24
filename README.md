@@ -1,52 +1,52 @@
-# Piko LAN 服务端
+# Piko LAN Server
 
-简体中文 | [English](README.en.md)
+English | [简体中文](README.zh-Hans.md)
 
-> 本仓库是 [Piko LAN 客户端](https://github.com/xqcherry/piko-client) 的配套局域网服务端。Piko LAN 客户端基于 [NihilDigit/piko](https://github.com/NihilDigit/piko) 二次开发，原项目的既有功能完整保留在客户端分支中。本仓库只实现局域网服务端，不重复介绍原项目功能；原项目功能请查看 [上游项目](https://github.com/NihilDigit/piko) 和 [Piko LAN 客户端说明](https://github.com/xqcherry/piko-client)。
+> This repository provides the LAN server for the [Piko LAN Client](https://github.com/xqcherry/piko-client). Piko LAN Client is an unofficial fork of [NihilDigit/piko](https://github.com/NihilDigit/piko), and all existing features of the original project remain available in the client branch. This repository only implements the LAN server and does not repeat the original project's feature documentation; see the [upstream project](https://github.com/NihilDigit/piko) and the [Piko LAN Client README](https://github.com/xqcherry/piko-client) for those features.
 >
-> 感谢原作者 NihilDigit 和所有 Piko 贡献者。本项目是非官方配套组件，与上游项目官方无关。
+> Thanks to NihilDigit and all Piko contributors. This is an unofficial companion project and is not affiliated with the upstream project.
 
-[![Windows、macOS、Linux](https://img.shields.io/badge/server-Windows%20%2F%20macOS%20%2F%20Linux-126B58)](https://github.com/xqcherry/piko-server/releases/latest)
-[![Android 客户端](https://img.shields.io/badge/Piko_LAN-Android-2563EB?logo=android&logoColor=white)](https://github.com/xqcherry/piko-client)
+[![Windows, macOS, Linux](https://img.shields.io/badge/server-Windows%20%2F%20macOS%20%2F%20Linux-126B58)](https://github.com/xqcherry/piko-server/releases/latest)
+[![Android client](https://img.shields.io/badge/Piko_LAN-Android-2563EB?logo=android&logoColor=white)](https://github.com/xqcherry/piko-client)
 [![Release](https://img.shields.io/badge/release-GitHub-2563EB?logo=github)](https://github.com/xqcherry/piko-server/releases/latest)
-[![AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0-or--later-5755A5)](LICENSE)
+[![AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-5755A5)](LICENSE)
 
-**在电脑上选择共享目录，手机就可以通过局域网播放原画视频、浏览原图。**
+**Choose shared folders on your computer, then browse original-quality videos and images from your phone over the local network.**
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" width="900" alt="Piko LAN 管理页：媒体统计、共享目录、图片开关与手机连接">
+  <img src="docs/screenshots/overview.png" width="900" alt="Piko LAN admin page: media statistics, shared folders, image switches, and phone connection">
 </p>
 
-## 功能
+## Features
 
-- **浏览器管理**：管理员登录、共享目录管理、设置、扫描任务和设备授权管理。
-- **本机媒体索引**：递归扫描共享目录中的视频和图片，提取视频信息和时长，生成封面，跳过损坏文件并支持重新扫描。
-- **局域网配对**：一次性二维码或 8 位配对码，HTTPS 自签证书，客户端固定校验证书指纹，已配对设备可以撤销。
-- **原画播放**：视频按 Range 分段直放，支持客户端拖动定位、续播和全片播放。
-- **图片共享**：按目录控制是否共享图片，支持 JPG、JPEG、PNG、WebP、GIF，提供缩略图和原图接口。
-- **多种部署方式**：提供 Windows、macOS、Linux 的 amd64 与 arm64 分发包，以及 Docker 镜像。
-- **本地运行**：不需要登录网盘账号，也不依赖 Jellyfin、WebDAV 等外部媒体服务。
+- **Browser-based administration**: administrator login, shared-folder management, settings, scan tasks, and device authorization management.
+- **Local media index**: recursively scans shared folders for videos and images, extracts video information and duration, generates covers, skips damaged files, and supports rescanning.
+- **LAN pairing**: one-time QR code or 8-character pairing code, HTTPS with a self-signed certificate, certificate fingerprint pinning in the client, and revocable device authorizations.
+- **Original-quality playback**: videos are served directly with HTTP Range requests, supporting seeking, resume, and full-video playback on the client.
+- **Image sharing**: image sharing is enabled per folder; supports JPG, JPEG, PNG, WebP, and GIF, with thumbnail and original-image endpoints.
+- **Multiple deployment options**: Windows, macOS, and Linux packages for amd64 and arm64, plus a Docker image.
+- **Runs locally**: no cloud-drive account is required, and no external media service such as Jellyfin or WebDAV is needed.
 
-## 下载
+## Download
 
-- 从 [GitHub Releases](https://github.com/xqcherry/piko-server/releases/latest) 下载 Windows、macOS、Linux 安装包和 `SHA256SUMS.txt`。
-- Docker 镜像：`ghcr.io/xqcherry/piko-server`（可以使用 `latest`，也可以固定到具体版本号）。
-- macOS 分发包未做 Apple Developer ID 签名与公证，首次打开可能需要在系统设置的「隐私与安全性」中放行。
-- Windows 分发包未做代码签名，首次运行时可能出现 SmartScreen 提示。
+- Download Windows, macOS, and Linux packages plus `SHA256SUMS.txt` from [GitHub Releases](https://github.com/xqcherry/piko-server/releases/latest).
+- Docker image: `ghcr.io/xqcherry/piko-server` (`latest` or a specific version number).
+- macOS packages are not signed or notarized with an Apple Developer ID. On first launch, allow the app in **System Settings → Privacy & Security** if needed.
+- Windows packages are not code-signed and may show a SmartScreen warning on first launch.
 
-## 快速开始
+## Quick start
 
-1. 启动服务端，在电脑上打开管理页 `http://127.0.0.1:9527`，首次使用时设置至少 10 位的管理员密码。
-2. 在「共享目录」中添加要共享的视频或图片目录。默认只共享视频；需要共享图片时，为对应目录开启「共享图片」。支持 JPG、JPEG、PNG、WebP、GIF；单张图片上限为 128 MiB、6400 万像素、最长边 32768 像素。
-3. 在「设置」中选择手机可以访问到的局域网地址，确认手机接口端口（默认 `9528`）后保存。
-4. 回到「概览」点击「连接手机」，或在「设备管理」中生成一次性配对二维码。
-5. 在手机客户端打开 [Piko LAN 客户端](https://github.com/xqcherry/piko-client)，选择「本地服务器」→「添加服务器」，扫码或手动输入地址、端口和配对码。
+1. Start the server, open the admin page at `http://127.0.0.1:9527` on the computer, and set an administrator password of at least 10 characters.
+2. Add the video or image folders you want to share under **Shared folders**. Videos are shared by default; enable **Share images** per folder to include images. Supported image formats are JPG, JPEG, PNG, WebP, and GIF. Limits per image: 128 MiB, 64 megapixels, and 32768 pixels on the longest side.
+3. In **Settings**, choose a LAN address that the phone can reach and confirm the phone API port (default `9528`), then save.
+4. Return to **Overview** and click **Connect phone**, or create a one-time pairing QR code under **Devices**.
+5. In the [Piko LAN Client](https://github.com/xqcherry/piko-client), open **Local Server → Add Server** and scan the code or enter the address, port, and pairing code manually.
 
-配对成功后，手机即可浏览共享目录中的视频和图片。配对码是一次性的，设备授权可以在服务端「设备管理」中查看和撤销。
+After pairing, the phone can browse the shared videos and images. Pairing codes are single-use, and device authorizations can be viewed and revoked under **Devices** in the server admin page.
 
-## 从源码构建
+## Build from source
 
-需要 Go 1.26+、Node.js、npm，并确保 `ffmpeg`、`ffprobe` 在 `PATH` 中。
+You need Go 1.26+, Node.js and npm, with `ffmpeg` and `ffprobe` available in `PATH`.
 
 ```bash
 git clone https://github.com/xqcherry/piko-server.git
@@ -56,24 +56,24 @@ go build -trimpath -o piko-server ./cmd/piko-server
 ./piko-server
 ```
 
-开发时也可以直接运行 `go run ./cmd/piko-server`。如需生成包含 `ffmpeg`/`ffprobe` 的独立分发包，请参考 `build/README.md` 中的打包说明。
+For development you can also run `go run ./cmd/piko-server`. To build standalone packages that include `ffmpeg`/`ffprobe`, see the packaging instructions in `build/README.md`.
 
-## 运行参数
+## Command-line options
 
-| 参数 | 说明 |
+| Option | Description |
 | --- | --- |
-| `-data <目录>` | 数据目录；保存设置、管理员密码、设备令牌、证书身份和封面缓存 |
-| `-port <端口>` | 管理页监听端口，默认 `9527` |
-| `-admin-host <地址>` | 管理页监听地址，默认 `127.0.0.1` |
-| `-container-ip <IPv4>` | Docker 部署时在管理页展示的局域网 IPv4 地址 |
-| `-no-browser` | 不自动打开管理页浏览器 |
-| `-version` | 打印版本后退出 |
+| `-data <dir>` | Data directory for settings, the administrator password, device tokens, certificate identity, and cover cache |
+| `-port <port>` | Admin page listen port (default `9527`) |
+| `-admin-host <address>` | Admin page listen address (default `127.0.0.1`) |
+| `-container-ip <IPv4>` | LAN IPv4 address shown in the admin page when running in Docker |
+| `-no-browser` | Do not open the admin page in a browser automatically |
+| `-version` | Print the version and exit |
 
-原生运行时，管理页默认只监听本机回环地址。局域网手机连接使用服务端设置的局域网地址和手机接口端口（默认 `9528`）。
+With native deployment, the admin page listens only on the loopback address by default. Phones connect using the server's configured LAN address and phone API port (default `9528`).
 
-## Docker 部署
+## Docker deployment
 
-可以使用以下 Compose 配置部署服务端。容器内的 `/media` 是共享媒体目录，管理页中看到的目录路径应以 `/media/...` 开头。
+The following Compose configuration can be used to deploy the server. `/media` is the shared media directory inside the container; paths shown in the admin page must start with `/media/...`.
 
 ```yaml
 services:
@@ -93,43 +93,43 @@ services:
     command: ["-data=/data", "-no-browser", "-admin-host=0.0.0.0"]
 ```
 
-部署步骤：
+Deployment steps:
 
 ```bash
 mkdir -p piko-lan/data
 cd piko-lan
-# 创建 compose.yaml 后启动
+# Create compose.yaml, then start:
 docker compose up -d
 docker compose logs -f --tail=50
 ```
 
-注意事项：
+Notes:
 
-- `PIKO_CONTAINER_IP` 必须是手机能访问到的私网 IPv4，例如 `192.168.1.10`；不能填写公网 IP 或 `127.0.0.1`。
-- 管理页只绑定宿主机 `127.0.0.1:9527`，不要把它直接暴露到公网。
-- 手机接口端口 `9528` 需要绑定到局域网地址；如果电脑防火墙开启，需要允许局域网访问该端口。
-- 每个宿主机媒体目录分别挂载到 `/media/<名称>`，然后在管理页中添加对应的容器内路径。
-- `./data` 保存服务端全部配置和设备状态，升级前先停止服务并备份该目录。
-- 更新镜像时先执行 `docker compose pull`，再执行 `docker compose up -d`。
+- `PIKO_CONTAINER_IP` must be a private IPv4 address reachable by the phone, such as `192.168.1.10`; do not use a public IP or `127.0.0.1`.
+- The admin page is published only on host loopback (`127.0.0.1:9527`); do not expose it directly to the public internet.
+- The phone API port `9528` must be bound to a LAN address. If the computer's firewall is enabled, allow LAN access to this port.
+- Mount each host media directory to a separate `/media/<name>` path and add that container path in the admin page.
+- `./data` stores all server configuration and device state. Stop the server and back up this directory before upgrading.
+- To update the image, run `docker compose pull` and then `docker compose up -d`.
 
-## 系统要求
+## Requirements
 
-- 服务端支持 Windows 10+、macOS 11+、Linux，提供 amd64 和 arm64 版本。
-- 需要一台和手机处于同一局域网的电脑或服务器。
-- 手机端需要 Android 8.0 或更高版本。
-- 使用 Docker 部署时，需要 Docker 和 Docker Compose。
+- The server supports Windows 10+, macOS 11+, and Linux, with amd64 and arm64 builds.
+- A computer or server on the same LAN as the phone.
+- Android 8.0 or later on the phone.
+- Docker and Docker Compose for containerized deployment.
 
-## 网络与安全
+## Network and security
 
-- 管理页只监听本机回环地址，建议通过本机浏览器或 SSH 端口转发访问。
-- 手机接口使用 HTTPS 和自签证书，客户端首次配对时固定证书指纹。
-- 配对码一次性使用；设备丢失或不再使用时，可在「设备管理」中撤销授权。
-- 服务端只应部署在局域网或受信任的内网中，不要将管理端口或手机接口端口直接映射到公网。
-- 需要远程访问时，建议使用 WireGuard、Tailscale 或 SSH 隧道。
-- 数据目录包含管理员密码摘要、设备凭据、证书身份和封面缓存；升级或迁移前请先备份。
+- The admin page listens only on loopback by default; access it from the local browser or through an SSH port forward.
+- The phone API uses HTTPS with a self-signed certificate, and the client pins its fingerprint during initial pairing.
+- Pairing codes are single-use. Revoke an authorization under **Devices** if a device is lost or no longer used.
+- Deploy the server only on a LAN or trusted internal network. Do not map the admin port or phone API port directly to the public internet.
+- For remote access, use WireGuard, Tailscale, or an SSH tunnel.
+- The data directory contains the administrator password hash, device credentials, certificate identity, and cover cache. Back it up before upgrading or migrating.
 
-## 许可与致谢
+## License and credits
 
-本项目以 [AGPL-3.0-or-later](LICENSE) 许可证发布。原项目 Piko 的版权归原作者及贡献者所有；Piko LAN 客户端完整保留原项目功能，具体说明请查看 [NihilDigit/piko](https://github.com/NihilDigit/piko) 和 [Piko LAN 客户端](https://github.com/xqcherry/piko-client)。
+This project is licensed under [AGPL-3.0-or-later](LICENSE). Copyright for the original Piko project belongs to its authors and contributors. Piko LAN Client preserves all original features; see [NihilDigit/piko](https://github.com/NihilDigit/piko) and the [Piko LAN Client](https://github.com/xqcherry/piko-client) for details.
 
-随包分发的 FFmpeg 为 LGPL-2.1-or-later 构建，详细说明见 [FFmpeg 和第三方许可](build/THIRD-PARTY-NOTICES.txt)。
+Bundled FFmpeg binaries are LGPL-2.1-or-later builds. See [FFmpeg and third-party notices](build/THIRD-PARTY-NOTICES.txt) for details.
