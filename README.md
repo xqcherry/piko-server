@@ -1,6 +1,6 @@
-<p align="right"><b>简体中文</b> | <a href="README.en.md">English</a></p>
-
 # Piko LAN 服务端
+
+简体中文 | [English](README.en.md)
 
 > 本仓库是 [Piko LAN 客户端](https://github.com/xqcherry/piko-client) 的配套局域网服务端。Piko LAN 客户端基于 [NihilDigit/piko](https://github.com/NihilDigit/piko) 二次开发，原项目的既有功能完整保留在客户端分支中。本仓库只实现局域网服务端，不重复介绍原项目功能；原项目功能请查看 [上游项目](https://github.com/NihilDigit/piko) 和 [Piko LAN 客户端说明](https://github.com/xqcherry/piko-client)。
 >
@@ -13,7 +13,9 @@
 
 **在电脑上选择共享目录，手机就可以通过局域网播放原画视频、浏览原图。**
 
-![Piko LAN 管理页：媒体统计、共享目录、图片开关与手机连接](docs/screenshots/overview.png)
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="900" alt="Piko LAN 管理页：媒体统计、共享目录、图片开关与手机连接">
+</p>
 
 ## 功能
 

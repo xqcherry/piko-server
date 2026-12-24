@@ -1,6 +1,6 @@
-<p align="right"><a href="README.md">简体中文</a> | <b>English</b></p>
-
 # Piko LAN Server
+
+[简体中文](README.md) | English
 
 > This repository provides the LAN server for the [Piko LAN Client](https://github.com/xqcherry/piko-client). Piko LAN Client is an unofficial fork of [NihilDigit/piko](https://github.com/NihilDigit/piko), and all existing features of the original project remain available in the client branch. This repository only implements the LAN server and does not repeat the original project's feature documentation; see the [upstream project](https://github.com/NihilDigit/piko) and the [Piko LAN Client README](https://github.com/xqcherry/piko-client) for those features.
 >
@@ -13,7 +13,9 @@
 
 **Choose shared folders on your computer, then browse original-quality videos and images from your phone over the local network.**
 
-![Piko LAN admin page: media statistics, shared folders, image switches, and phone connection](docs/screenshots/overview.png)
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="900" alt="Piko LAN admin page: media statistics, shared folders, image switches, and phone connection">
+</p>
 
 ## Features
 
