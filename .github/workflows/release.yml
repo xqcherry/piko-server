@@ -196,7 +196,7 @@ jobs:
 
   package-macos:
     needs: [prepare, media, test]
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -231,12 +231,23 @@ jobs:
       - name: Verify macOS DMGs
         shell: bash
         run: |
+          retry() {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if "$@"; then
+                return 0
+              fi
+              echo "retry $attempt failed: $*" >&2
+              sleep $((attempt * 2))
+            done
+            return 1
+          }
           for target in darwin-amd64 darwin-arm64; do
             "$PYTHON" build/verify_package.py "$target" "$VERSION" dist
             dmg="dist/Piko-LAN-Server-${VERSION}-${target}.dmg"
-            hdiutil verify "$dmg"
+            retry hdiutil verify "$dmg"
             mount="$(mktemp -d)"
-            hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+            retry hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
             app="$mount/Piko LAN.app"
             test -x "$app/Contents/MacOS/piko-server"
             test -x "$app/Contents/Resources/bin/ffmpeg"
@@ -251,7 +262,8 @@ jobs:
               "$app/Contents/MacOS/piko-server" -version
               "$app/Contents/Resources/bin/ffprobe" -version | head -1
             fi
-            hdiutil detach "$mount"
+            retry hdiutil detach "$mount"
+            sleep 1
           done
       - uses: actions/upload-artifact@v4
         with:
