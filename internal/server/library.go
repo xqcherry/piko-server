@@ -156,7 +156,7 @@ func (a *App) addLibrary(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "目录不可读")
 		return
 	}
-	key, e := fileKey(f)
+	key, e := fileKey(path, f)
 	f.Close()
 	if e != nil {
 		fail(w, 400, "无法获取目录标识")

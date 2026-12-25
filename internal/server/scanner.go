@@ -101,6 +101,14 @@ func (a *App) scanNext(parent context.Context) bool {
 	a.scan.mu.Unlock()
 	a.libraryMu.Unlock()
 	defer func() { cancel(); a.scan.report(Progress{}) }()
+	if needsRootKeyMigration(key) {
+		oldKey := key
+		if upgraded, e := rootKeyForPath(l.Path); e == nil {
+			if _, e = a.db.ExecContext(ctx, "UPDATE libraries SET root_key=? WHERE id=? AND root_key=?", upgraded, l.ID, oldKey); e == nil {
+				key = upgraded
+			}
+		}
+	}
 	status, detail := a.index(ctx, l, key)
 	_, _ = a.db.ExecContext(ctx, `UPDATE libraries SET status=?, detail=?, updated=? WHERE id=? AND status='scanning' AND include_images=?`, status, detail, time.Now().Unix(), l.ID, l.IncludeImages)
 	return true

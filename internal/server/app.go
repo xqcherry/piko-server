@@ -51,6 +51,10 @@ func New(dir string) (*App, error) {
 		encoders: make(chan struct{}, 2), imageDecoder: make(chan struct{}, 1),
 		scan: scanner{wake: make(chan struct{}, 1)},
 	}
+	if e = app.migrateLegacyRootKeys(ctx); e != nil {
+		app.Close()
+		return nil, fmt.Errorf("升级目录标识失败：%w", e)
+	}
 	if e = app.loadIdentity(); e != nil {
 		app.Close()
 		return nil, fmt.Errorf("初始化服务端身份失败：%w", e)

@@ -78,7 +78,7 @@ func openLibrary(path, key string) (*os.Root, error) {
 		return nil, e
 	}
 	defer f.Close()
-	got, e := fileKey(f)
+	got, e := fileKey(path, f)
 	if e != nil || got != key {
 		root.Close()
 		return nil, errors.New("共享目录已更换")
