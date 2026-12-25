@@ -21,17 +21,18 @@ import (
 
 // Item deliberately excludes host paths and local file identities from the API.
 type Item struct {
-	ID         string `json:"id"`
-	Parent     string `json:"parentId"`
-	ParentName string `json:"parentName,omitempty"`
-	Kind       string `json:"kind"`
-	Name       string `json:"name"`
-	Size       int64  `json:"size,omitempty"`
-	MTime      int64  `json:"-"`
-	Duration   int64  `json:"durationMs,omitempty"`
-	Width      int    `json:"width,omitempty"`
-	Height     int    `json:"height,omitempty"`
-	Version    string `json:"version,omitempty"`
+	ID         string       `json:"id"`
+	Parent     string       `json:"parentId"`
+	ParentName string       `json:"parentName,omitempty"`
+	Kind       string       `json:"kind"`
+	Name       string       `json:"name"`
+	Size       int64        `json:"size,omitempty"`
+	MTime      int64        `json:"-"`
+	Duration   int64        `json:"durationMs,omitempty"`
+	Width      int          `json:"width,omitempty"`
+	Height     int          `json:"height,omitempty"`
+	Version    string       `json:"version,omitempty"`
+	Previews   []PreviewRef `json:"previews,omitempty"`
 	lib, rel   string
 }
 
