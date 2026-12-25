@@ -97,6 +97,9 @@ func TestFolderPreviews(t *testing.T) {
 }
 
 func TestFolderPreviewsRespectImageSharing(t *testing.T) {
+	if tool("ffprobe") == "" {
+		t.Skip("image-sharing preview test requires ffprobe")
+	}
 	a := testApp(t)
 	c, client, url := mobileFixture(t, a)
 	dir := t.TempDir()
