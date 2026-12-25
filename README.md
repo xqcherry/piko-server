@@ -21,6 +21,7 @@ English | [简体中文](README.zh-Hans.md)
 
 - **Browser-based administration**: administrator login, shared-folder management, settings, scan tasks, and device authorization management.
 - **Local media index**: recursively scans shared folders for videos and images, extracts video information and duration, generates covers, skips damaged files, and supports rescanning.
+- **Folder previews and pinned-folder paths**: folder listings and shared-folder cards include up to four direct child preview references; images follow the folder's image-sharing setting. An authenticated endpoint resolves a folder's full path for quick-access pins in the client.
 - **LAN pairing**: one-time QR code or 8-character pairing code, HTTPS with a self-signed certificate, certificate fingerprint pinning in the client, and revocable device authorizations.
 - **Original-quality playback**: videos are served directly with HTTP Range requests, supporting seeking, resume, and full-video playback on the client.
 - **Image sharing**: image sharing is enabled per folder; supports JPG, JPEG, PNG, WebP, and GIF, with thumbnail and original-image endpoints.
