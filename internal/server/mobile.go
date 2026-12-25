@@ -25,13 +25,14 @@ func (a *App) Mobile() http.Handler {
 		}
 		respond(w, 200, map[string]any{
 			"name": s.Name, "serverId": s.ID, "apiVersion": 1, "supportsImages": true,
-			"supportsFolderPreviews": true,
+			"supportsFolderPreviews": true, "supportsFolderPath": true,
 		})
 	})
 	mux.HandleFunc("GET /api/v1/libraries", a.listLibraries)
 	mux.HandleFunc("GET /api/v1/files", a.listItems)
 	mux.HandleFunc("GET /api/v1/videos", a.listItems)
 	mux.HandleFunc("GET /api/v1/media", a.listItems)
+	mux.HandleFunc("GET /api/v1/folder-path/{id}", a.folderPath)
 	mux.HandleFunc("GET /api/v1/image/{id}", a.original)
 	mux.HandleFunc("GET /api/v1/thumbnail/{id}", a.thumbnail)
 	mux.HandleFunc("GET /api/v1/stream/{id}", a.stream)
@@ -215,6 +216,90 @@ func (a *App) listItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	respond(w, 200, page)
+}
+
+type FolderCrumb struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type folderPathResponse struct {
+	LibraryID string        `json:"libraryId"`
+	Crumbs    []FolderCrumb `json:"crumbs"`
+}
+
+var errFolderMissing = errors.New("folder missing")
+
+func (a *App) resolveFolderPath(ctx context.Context, id string) (folderPathResponse, error) {
+	if id == "" || len(id) > 64 {
+		return folderPathResponse{}, errFolderMissing
+	}
+	var rootName string
+	err := a.db.QueryRowContext(ctx, "SELECT name FROM libraries WHERE id=?", id).Scan(&rootName)
+	if err == nil {
+		return folderPathResponse{
+			LibraryID: id,
+			Crumbs:    []FolderCrumb{{ID: id, Name: rootName}},
+		}, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return folderPathResponse{}, err
+	}
+	var libID, kind, name, parent string
+	err = a.db.QueryRowContext(ctx,
+		"SELECT library_id,kind,name,parent FROM items WHERE id=?", id,
+	).Scan(&libID, &kind, &name, &parent)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && kind != "folder") {
+		return folderPathResponse{}, errFolderMissing
+	}
+	if err != nil {
+		return folderPathResponse{}, err
+	}
+	crumbs := []FolderCrumb{{ID: id, Name: name}}
+	seen := map[string]bool{id: true}
+	for parent != libID {
+		if parent == "" || seen[parent] || len(crumbs) > 256 {
+			return folderPathResponse{}, errFolderMissing
+		}
+		seen[parent] = true
+		var parentName, grandparent, parentKind string
+		err = a.db.QueryRowContext(ctx,
+			"SELECT name,parent,kind FROM items WHERE id=? AND library_id=?", parent, libID,
+		).Scan(&parentName, &grandparent, &parentKind)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && parentKind != "folder") {
+			return folderPathResponse{}, errFolderMissing
+		}
+		if err != nil {
+			return folderPathResponse{}, err
+		}
+		crumbs = append(crumbs, FolderCrumb{ID: parent, Name: parentName})
+		parent = grandparent
+	}
+	var libraryName string
+	if err = a.db.QueryRowContext(ctx, "SELECT name FROM libraries WHERE id=?", libID).Scan(&libraryName); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return folderPathResponse{}, errFolderMissing
+		}
+		return folderPathResponse{}, err
+	}
+	crumbs = append(crumbs, FolderCrumb{ID: libID, Name: libraryName})
+	for i, j := 0, len(crumbs)-1; i < j; i, j = i+1, j-1 {
+		crumbs[i], crumbs[j] = crumbs[j], crumbs[i]
+	}
+	return folderPathResponse{LibraryID: libID, Crumbs: crumbs}, nil
+}
+
+func (a *App) folderPath(w http.ResponseWriter, r *http.Request) {
+	path, err := a.resolveFolderPath(r.Context(), r.PathValue("id"))
+	if errors.Is(err, errFolderMissing) {
+		fail(w, 404, "目录不存在")
+		return
+	}
+	if err != nil {
+		internalError(w)
+		return
+	}
+	respond(w, 200, path)
 }
 
 func (a *App) openMedia(ctx context.Context, id, kind string) (Item, *os.File, error) {
